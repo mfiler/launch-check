@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { readLockfiles } from './lockfiles.mjs';
 import { parsePrisma, parseSql } from './schema.mjs';
+import { netFetch } from './net-guard.mjs';
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'Pods', 'build', 'dist', 'web-build', '.expo', '.next', '.nuxt', '.svelte-kit', '.output', '.vercel', '.gradle', 'DerivedData', '.turbo', 'coverage', 'vendor', '__pycache__', '.venv', 'venv', '.terraform']);
 // Web frameworks, server languages, infrastructure and email templates as well as mobile code.
@@ -180,7 +181,7 @@ function readCrons(files, read, statements) {
 
 async function fetchText(url) {
   try {
-    const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(15000) });
+    const res = await netFetch(url, { redirect: 'follow', signal: AbortSignal.timeout(15000) });
     const html = await res.text();
     return { url, status: res.status, text: html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ') };
   } catch (e) {

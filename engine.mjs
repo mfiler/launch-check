@@ -77,8 +77,8 @@ export const WEBSITE_STEPS = [
 ];
 export const APP_STEPS = ['Read the project files and load the privacy policy', `Run the ${appChecks.length} app checks`];
 
-export async function scanWebsite(url, regions = DEFAULT_REGIONS, onStep = () => {}) {
-  const evidence = await collect(url, onStep);
+export async function scanWebsite(url, regions = DEFAULT_REGIONS, onStep = () => {}, signal) {
+  const evidence = await collect(url, onStep, signal);
   onStep(WEBSITE_STEPS.length - 1);
   // A blocked page has nothing to find, so every check would pass. Report it as blocked instead.
   // Bot checks often answer HTTP 200 with a link or two, so their markers count as blocked too.

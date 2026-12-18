@@ -1,0 +1,14 @@
+.git
+.claude
+.verify-evidence
+.cache
+node_modules
+data
+web-reports
+uploads
+reports
+history
+.env
+.env.*
+PLAN.md
+.DS_Store

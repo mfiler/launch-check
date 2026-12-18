@@ -30,7 +30,7 @@ const userError = (message) => Object.assign(new Error(message), { status: 400 }
 export const stampOf = (iso) => iso.replace(/[:.]/g, '-');
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'x';
 
-function writeAtomic(file, text) {
+export function writeAtomic(file, text) {
   mkdirSync(resolve(file, '..'), { recursive: true });
   const tmp = `${file}.${randomUUID().slice(0, 8)}.tmp`;
   writeFileSync(tmp, text);
@@ -38,7 +38,8 @@ function writeAtomic(file, text) {
 }
 
 // What the person typed: a web address (with or without https://) or a folder on this computer.
-export function parseTarget(input) {
+// The hosted server passes folders: false, since a folder there would be one on the server.
+export function parseTarget(input, { folders = true } = {}) {
   const text = String(input ?? '').trim();
   if (!text) throw userError('Type a website address or an app folder path.');
   const looksLikeDomain = /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/\S*)?$/i.test(text);
@@ -48,6 +49,7 @@ export function parseTarget(input) {
     if (!/^https?:$/.test(url.protocol)) throw userError('Only http and https addresses can be scanned.');
     return { key: `site-${slug(url.host + url.pathname)}`, kind: 'website', value: url.href };
   }
+  if (!folders) throw userError('Type a website address, like www.example.com. To check an app, upload its project folder under Quick scan.');
   const dir = expandFolder(text);
   if (!isFolder(dir)) throw userError('That folder does not exist on this computer. Paste the full path, like /Users/you/code/my-app');
   return { key: `app-${slug(basename(dir))}-${createHash('sha1').update(dir).digest('hex').slice(0, 8)}`, kind: 'app', value: dir };
@@ -74,7 +76,9 @@ export function parseLogo(dataUri) {
   return dataUri;
 }
 
-export function openWorkspace(dataDir) {
+// One workspace per data folder. The hosted server gives each account its own folder, so one account
+// can never name another's clients, history or branding.
+export function openWorkspace(dataDir, { folders = true } = {}) {
   const file = join(dataDir, 'workspace.json');
   const historyRoot = join(dataDir, 'history');
 
@@ -110,7 +114,7 @@ export function openWorkspace(dataDir) {
     },
     addTarget: (clientId, input) => update((ws) => {
       const client = clientIn(ws, clientId);
-      const target = parseTarget(input);
+      const target = parseTarget(input, { folders });
       if (client.targets.some((t) => t.key === target.key)) throw userError(`${targetLabel(target)} is already on ${client.name}'s list.`);
       client.targets.push(target);
       return target;
