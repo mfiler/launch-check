@@ -114,6 +114,66 @@ function balanced(s, i) {
   return s.slice(i + 1, i + 2000);
 }
 const argsAt = (c, h) => { const i = c.indexOf('(', h.index); return i < 0 ? '' : balanced(c, i); };
+// JS with the text of strings and templates blanked to spaces, keeping the code inside ${...} (nested templates
+// included) at the same positions. Each string becomes "" padded with spaces.
+function codeOnly(s) {
+  let out = '';
+  const stack = []; // 'tpl' while inside template text, a number (brace depth) while inside ${...}
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (stack.at(-1) === 'tpl') {
+      if (ch === '\\') { out += '  '; i++; } else if (ch === '`') { stack.pop(); out += '"'; } else if (ch === '$' && s[i + 1] === '{') { stack.push(0); i++; out += '  '; } else out += ch === '\n' ? '\n' : ' ';
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < s.length && s[j] !== ch && s[j] !== '\n') j += s[j] === '\\' ? 2 : 1;
+      if (j < s.length && s[j] === ch) { out += `"${' '.repeat(j - i - 1)}"`; i = j; } else { j = Math.min(j, s.length); out += `"${' '.repeat(j - i - 1)}`; i = j - 1; }
+      continue;
+    }
+    if (ch === '`') { stack.push('tpl'); out += '"'; continue; }
+    if (typeof stack.at(-1) === 'number') {
+      if (ch === '{') stack[stack.length - 1]++;
+      else if (ch === '}') { if (stack.at(-1) === 0) { stack.pop(); out += ' '; continue; } stack[stack.length - 1]--; }
+    }
+    out += ch;
+  }
+  return out;
+}
+// The expression that starts at i: up to a ; or a line break outside brackets, or a closing bracket it did not open.
+function exprAt(s, i) {
+  const c = codeOnly(s.slice(i, i + 20000));
+  let depth = 0;
+  for (let j = 0; j < c.length; j++) {
+    const ch = c[j];
+    if ('([{'.includes(ch)) depth++;
+    else if (')]}'.includes(ch) && --depth < 0) return s.slice(i, i + j);
+    else if (!depth && ch === ';') return s.slice(i, i + j);
+    else if (!depth && ch === '\n' && !/^\s*[.?:+\-*/|&=,)\]}]/.test(c.slice(j + 1)) && !/[=+\-*/|&?:,([{]\s*$/.test(c.slice(0, j))) return s.slice(i, i + j);
+  }
+  return s.slice(i, i + 20000);
+}
+const JS_WORDS = new Set(['true', 'false', 'null', 'undefined', 'return', 'const', 'let', 'var', 'function', 'new', 'typeof', 'if', 'else', 'for', 'of', 'in', 'as', 'number', 'string', 'boolean', 'Math', 'Number', 'String', 'JSON', 'Array', 'NaN', 'Infinity']);
+// Whether an expression in file f can only produce fixed text: string and number literals, its own callback
+// parameters, and names bound in the same file by const to such expressions (or functions that return them).
+function constExpr(ev, f, expr, seen = new Set()) {
+  if (seen.size > 12) return false;
+  const c = codeOnly(expr);
+  const params = new Set();
+  for (const m of c.matchAll(/\(([^()]*)\)(?:\s*:\s*[\w<>[\]|, ]+)?\s*=>|\b([A-Za-z_$][\w$]*)\s*=>|\bfunction\s*[\w$]*\s*\(([^()]*)\)/g)) for (const id of (m[1] ?? m[2] ?? m[3]).matchAll(/[A-Za-z_$][\w$]*/g)) params.add(id[0]);
+  for (const m of c.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g)) params.add(m[1]);
+  const free = [...c.matchAll(/(?<![\w$.]|\?\.|\.\s)[A-Za-z_$][\w$]*/g)].map((m) => m[0]).filter((id) => !JS_WORDS.has(id) && !params.has(id));
+  const file = code(ev, f);
+  return free.every((id) => {
+    if (seen.has(id)) return true;
+    const next = new Set([...seen, id]);
+    const d = file.match(new RegExp(`\\bconst\\s+${id.replace(/\$/g, '\\$')}\\s*(?::[^=]+)?=\\s*`));
+    if (d) return constExpr(ev, f, exprAt(file, d.index + d[0].length), next);
+    const fn = file.match(new RegExp(`\\bfunction\\s+${id.replace(/\$/g, '\\$')}\\s*\\(([^()]*)\\)[^{]*\\{`));
+    if (fn) return constExpr(ev, f, `(${fn[1]}) => {${balanced(file, fn.index + fn[0].length - 1)}}`, next);
+    return false;
+  });
+}
 const stripStrings = (s) => s.replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g, '""').replace(/`(?:\\.|[^`\\])*`/g, (t) => `\`${[...t.matchAll(/\$\{([^}]*)\}/g)].map((m) => m[1]).join(' ')}\``);
 const evidenceOf = (hs, max = 8) => hs.slice(0, max).map(at).concat(hs.length > max ? [`and ${hs.length - max} more`] : []);
 const where = (hs) => list([...new Set(hs.map((h) => h.file))], 4);
@@ -1451,14 +1511,14 @@ export const checks = [
       for (const f of src(ev)) {
         const c = code(ev, f);
         if (SANITIZE.test(c)) continue;
-        for (const h of hits(ev, f, /dangerouslySetInnerHTML\s*=\s*\{\s*\{\s*__html\s*:\s*([^}]+)\}/)) {
-          const v = h.m[1].trim();
-          if (/^(['"`][^$]*['"`]|JSON\.stringify\(|jsonLd|structuredData|schema)/.test(v)) continue;
+        for (const h of hits(ev, f, /dangerouslySetInnerHTML\s*=\s*\{\s*\{\s*__html\s*:\s*/)) {
+          const v = exprAt(c, h.index + h.m[0].length).trim();
+          if (/^(JSON\.stringify\(|jsonLd|structuredData|schema)/.test(v) || constExpr(ev, f, v)) continue;
           found.push(`${at(h)}: dangerouslySetInnerHTML with ${v.slice(0, 40)}`);
         }
-        for (const h of hits(ev, f, /\.(innerHTML|outerHTML)\s*\+?=\s*(?!['"`][^$]*['"`]\s*;)([^;\n]+)|document\.write\(\s*(?!['"])|insertAdjacentHTML\(\s*['"]\w+['"]\s*,\s*(?!['"`][^$]*['"`])/)) {
-          if (h.m[2] && /^\s*['"`]{2}\s*$/.test(h.m[2])) continue;
-          found.push(`${at(h)}: ${h.m[0].slice(0, 50)}`);
+        for (const h of hits(ev, f, /\.(innerHTML|outerHTML)\s*\+?=\s*|document\.write\(\s*(?!['"])|insertAdjacentHTML\(\s*['"]\w+['"]\s*,\s*(?!['"`][^$]*['"`])/)) {
+          if (h.m[1] && constExpr(ev, f, exprAt(c, h.index + h.m[0].length))) continue;
+          found.push(`${at(h)}: ${c.slice(h.index, h.index + 50).split('\n')[0]}`);
         }
         for (const h of hits(ev, f, /rehype-raw|rehypeRaw/)) found.push(`${at(h)}: rehype-raw renders raw HTML from Markdown with no rehype-sanitize`);
         for (const h of hits(ev, f, /\bv-html\s*=/)) found.push(`${at(h)}: v-html`);

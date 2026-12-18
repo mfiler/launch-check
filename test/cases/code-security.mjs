@@ -343,6 +343,9 @@ service cloud.firestore { match /databases/{database}/documents {
   // ---------- raw HTML
   c('code-raw-html', 'dangerouslySetInnerHTML with a message warns', { 'components/Msg.tsx': "'use client';\nexport const M = ({ message }) => <div dangerouslySetInnerHTML={{ __html: message.content }} />;" }, 'warn'),
   c('code-raw-html', 'sanitized HTML passes', { 'components/Msg.tsx': "'use client';\nimport DOMPurify from 'dompurify';\nexport const M = ({ m }) => <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(m) }} />;" }, 'pass'),
+  c('code-raw-html', 'false alarm: a template built only from constants in the same file passes', { 'src/lib/badges.web.ts': "const stops = (colors: [number, string][]) =>\n  colors.map(([at, c]) => `<stop offset=\"${at}\" stop-color=\"${c}\"/>`).join('');\nconst gold = stops([\n  [0, '#B97A2C'],\n  [1, '#A96B25'],\n]);\nconst IDS = ['betagear', 'goldcheck'];\nexport function setup() {\n  const el = document.createElement('div');\n  el.innerHTML = `<svg><defs>${IDS\n    .map((id) => `<linearGradient id=\"${id}\">${gold}</linearGradient>`)\n    .join('')}</defs></svg>`;\n}" }, 'pass'),
+  c('code-raw-html', 'a template with a value bound from user data warns', { 'src/lib/card.web.ts': "const BADGE = '<b>new</b>';\nexport function render(el, user) {\n  const name = user.name;\n  el.innerHTML = `${BADGE}<span>${name}</span>`;\n}" }, 'warn'),
+  c('code-raw-html', 'a template mapping over an argument warns', { 'src/lib/list.web.ts': "export function show(el, items) {\n  el.innerHTML = items.map((i) => `<li>${i.title}</li>`).join('');\n}" }, 'warn'),
   c('code-raw-html', 'false alarm: JSON-LD script passes', { 'app/page.tsx': "export default function P() { return <script type=\"application/ld+json\" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld) }} />; }" }, 'pass'),
 
   // ---------- eval
