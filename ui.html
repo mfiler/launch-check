@@ -67,13 +67,33 @@ tbody th { font-weight: 600; overflow-wrap: break-word; min-width: 9ch; }
 .actions { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .logo-preview { max-height: 48px; max-width: 200px; display: block; margin-top: 8px; }
+.gap-top { margin-top: 20px; }
+.gap-top-small { margin-top: 8px; }
+.who { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 0 0 8px; }
+input[type=email], input[type=password] { width: 100%; font: inherit; padding: 9px 12px; border: 1px solid #8a93a3; border-radius: 6px; }
 .notice { margin-top: 40px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); padding-top: 14px; }
 </style>
 </head>
 <body>
 <main>
 <h1>Launch Check</h1>
-<p class="lead">Scan websites, and the source code of iPhone and Android apps, for common privacy, accessibility, security and app-store problems. Everything runs on this computer.</p>
+<p class="lead">Scan websites, and the source code of iPhone and Android apps, for common privacy, accessibility, security and app-store problems. <span id="where-it-runs">Everything runs on this computer.</span></p>
+
+<section id="account" aria-labelledby="h-account" hidden>
+<h2 id="h-account">Sign in</h2>
+<p class="lead">Sign in to see your clients and reports. New here? Type an email and a password, then choose "Create account".</p>
+<form id="form-account" class="box">
+  <label for="email">Email</label>
+  <input type="email" id="email" autocomplete="username" required>
+  <label for="password">Password <span class="hint">(at least 10 characters)</span></label>
+  <input type="password" id="password" autocomplete="current-password" required minlength="10">
+  <div class="actions"><button class="primary" type="submit" value="signin">Sign in</button><button class="primary" type="submit" value="signup">Create account</button></div>
+</form>
+<div id="account-status" class="status" role="status" aria-live="polite"></div>
+</section>
+
+<div id="app">
+<p class="who" id="who" hidden><span>Signed in as <strong id="who-email"></strong></span><button class="small" type="button" id="sign-out">Sign out</button></p>
 <nav aria-label="On this page"><ul><li><a href="#h-clients">Your clients</a></li><li><a href="#h-quick">Quick scan</a></li><li><a href="#h-brand">Report branding</a></li></ul></nav>
 
 <section aria-labelledby="h-clients">
@@ -96,7 +116,7 @@ tbody th { font-weight: 600; overflow-wrap: break-word; min-width: 9ch; }
   <p class="hint">App scans always include App Store and Google Play rules.</p>
 </fieldset>
 
-<div role="tablist" aria-label="What to scan" style="margin-top:20px">
+<div role="tablist" aria-label="What to scan" class="gap-top">
   <button role="tab" id="tab-site" aria-controls="panel-site" aria-selected="true">Website</button>
   <button role="tab" id="tab-app" aria-controls="panel-app" aria-selected="false" tabindex="-1">App</button>
 </div>
@@ -111,6 +131,7 @@ tbody th { font-weight: 600; overflow-wrap: break-word; min-width: 9ch; }
 </div>
 
 <div class="panel" id="panel-app" role="tabpanel" aria-labelledby="tab-app" hidden>
+  <div id="folder-option">
   <form id="form-folder">
     <label for="folder">Folder on this computer</label>
     <input type="text" id="folder" placeholder="/Users/you/code/my-app">
@@ -118,6 +139,7 @@ tbody th { font-weight: 600; overflow-wrap: break-word; min-width: 9ch; }
     <button class="primary" type="submit">Scan folder</button>
   </form>
   <p class="or">or</p>
+  </div>
   <form id="form-upload">
     <label for="upload">Upload the project folder</label>
     <input type="file" id="upload" webkitdirectory multiple>
@@ -144,6 +166,7 @@ tbody th { font-weight: 600; overflow-wrap: break-word; min-width: 9ch; }
 </form>
 <div id="brand-status" class="status" role="status" aria-live="polite"></div>
 </section>
+</div>
 
 <p class="notice">This tool runs automated scans. Its reports are not legal advice. A report with no issues found does not mean a site or app is safe from lawsuits, because the scan checks only what software can see. Have a qualified lawyer review anything that matters.</p>
 </main>
@@ -153,6 +176,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const DEFAULT = ['US', 'US-CA'];
 let REGIONS = {};
 let state = { clients: [], branding: {} };
+// Hosted mode only: the signed-in account's token, sent with every change so other sites cannot make them.
+let session = { hosted: false, csrf: null };
 const polling = new Set();
 
 function say(el, text, isError) {
@@ -161,7 +186,8 @@ function say(el, text, isError) {
 }
 
 async function api(method, url, body) {
-  const res = await fetch(url, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  const headers = { 'content-type': 'application/json', ...(session.csrf ? { 'x-csrf-token': session.csrf } : {}) };
+  const res = await fetch(url, { method, headers, body: body && JSON.stringify(body) });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error);
   return data;
@@ -253,9 +279,9 @@ function clientCard(c) {
     <tbody>${c.targets.map((t) => targetRow(c, t)).join('')}</tbody>
   </table>` : '<p class="empty">No websites or apps yet. Add one below.</p>'}
   <form data-form="add-target">
-    <label for="target-${c.id}">Add a website address or app folder</label>
-    <div class="row"><input type="text" id="target-${c.id}" placeholder="www.example.com or /Users/you/code/my-app" aria-describedby="target-hint-${c.id}"><button type="submit">Add</button></div>
-    <p class="hint" id="target-hint-${c.id}">For an app, paste the full path of its project folder on this computer.</p>
+    <label for="target-${c.id}">${session.hosted ? 'Add a website address' : 'Add a website address or app folder'}</label>
+    <div class="row"><input type="text" id="target-${c.id}" placeholder="${session.hosted ? 'www.example.com' : 'www.example.com or /Users/you/code/my-app'}" aria-describedby="target-hint-${c.id}"><button type="submit">Add</button></div>
+    <p class="hint" id="target-hint-${c.id}">${session.hosted ? 'Saved clients hold websites. To check an app, upload its project folder under Quick scan.' : 'For an app, paste the full path of its project folder on this computer.'}</p>
   </form>
   <div class="actions">
     <button class="primary" type="button" data-action="scan-all" id="all-${c.id}" ${running || !c.targets.length ? 'disabled' : ''}>Scan all (${c.targets.length})</button>
@@ -394,7 +420,7 @@ $('clients').addEventListener('change', async (e) => {
 function renderBranding() {
   if (document.activeElement !== $('agency')) $('agency').value = state.branding.agency ?? '';
   $('logo-current').innerHTML = state.branding.logoDataUri
-    ? `<img class="logo-preview" src="${esc(state.branding.logoDataUri)}" alt="Your current logo"><button class="small" type="button" id="logo-remove" style="margin-top:8px">Remove logo</button>`
+    ? `<img class="logo-preview" src="${esc(state.branding.logoDataUri)}" alt="Your current logo"><button class="small gap-top-small" type="button" id="logo-remove">Remove logo</button>`
     : '<p class="hint">No logo yet.</p>';
 }
 
@@ -498,10 +524,49 @@ $('form-upload').addEventListener('submit', async (e) => {
   run('/api/scan-upload', { files }, `Uploading ${files.length} files and scanning`);
 });
 
-fetch('/api/regions').then((r) => r.json()).then((regions) => {
+// Accounts (hosted mode only)
+
+function showApp() {
+  const out = session.hosted && !session.email;
+  $('account').hidden = !out;
+  $('app').hidden = out;
+  $('who').hidden = !session.email;
+  $('who-email').textContent = session.email ?? '';
+  if (session.hosted) {
+    $('where-it-runs').textContent = 'Scans run on this server. Uploaded code is deleted when its scan ends.';
+    $('folder-option').hidden = true;
+  }
+}
+
+$('form-account').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const action = e.submitter?.value === 'signup' ? 'signup' : 'signin';
+  try {
+    const s = await api('POST', `/api/${action}`, { email: $('email').value, password: $('password').value });
+    session = { ...session, ...s };
+    $('password').value = '';
+    say($('account-status'), '');
+    showApp();
+    await refresh();
+  } catch (err) { say($('account-status'), err.message, true); }
+});
+
+$('sign-out').addEventListener('click', async () => {
+  try { await api('POST', '/api/signout'); } catch { /* signed out either way */ }
+  session = { hosted: true, email: null, csrf: null };
+  state = { clients: [], branding: {} };
+  $('clients').innerHTML = '';
+  $('results').innerHTML = '';
+  showApp();
+  $('email').focus();
+});
+
+Promise.all([fetch('/api/session').then((r) => r.json()), fetch('/api/regions').then((r) => r.json())]).then(([s, regions]) => {
+  session = s;
   REGIONS = regions;
   $('regions').innerHTML = regionBoxes('region', DEFAULT, 'q');
-  refresh();
+  showApp();
+  if (!session.hosted || session.email) refresh();
 });
 </script>
 </body>

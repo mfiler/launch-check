@@ -8,6 +8,7 @@ import { detectPlatform } from './platforms.mjs';
 import { loadCookieDb } from './cookie-db.mjs';
 import { hostOf, sameSite, WIDGET_VENDORS } from './domains.mjs';
 import { probe, readDns, readForms, recordBodies, visitPages } from './collect-extra.mjs';
+import { chromeProxyOptions, HOSTED, REFUSED, startProxy } from './net-guard.mjs';
 
 const require = createRequire(import.meta.url);
 const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
@@ -21,10 +22,15 @@ const EXTRA_PAGES = 3; // pages beyond the home page that get an accessibility s
 // from leaving the machine (--host-resolver-rules); normal scans leave it unset.
 const chromeArgs = () => (process.env.SCANNER_CHROME_ARGS ? JSON.parse(process.env.SCANNER_CHROME_ARGS) : []);
 
-export async function collect(url, onStep = () => {}) {
+// `signal` stops the scan by closing the browser (the hosted server's scan timeout).
+export async function collect(url, onStep = () => {}, signal) {
   onStep(0);
   const cookieDb = await loadCookieDb();
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: chromeArgs() });
+  const guard = HOSTED ? await startProxy() : null;
+  const viaGuard = guard ? chromeProxyOptions(guard) : { args: [] };
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, proxy: viaGuard.proxy, args: [...chromeArgs(), ...viaGuard.args] });
+  const stop = () => browser.close().catch(() => {});
+  signal?.addEventListener('abort', stop);
   try {
     const context = await browser.newContext({ locale: 'en-US', bypassCSP: true }); // bypassCSP lets us inject axe-core
     const page = await context.newPage();
@@ -33,7 +39,8 @@ export async function collect(url, onStep = () => {}) {
     let siteHost = safeHost(url);
     const bodies = recordBodies(page, () => siteHost);
 
-    const response = await page.goto(url, { waitUntil: 'load', timeout: 45000 });
+    const response = await page.goto(url, { waitUntil: 'load', timeout: 45000 }).catch((e) => { throw guard?.refused.length ? new Error(REFUSED) : e; });
+    if (response?.headers()['x-launch-check-refused']) throw new Error(REFUSED);
     await page.waitForTimeout(4000); // let tag managers and consent scripts fire
 
     const finalUrl = page.url();
@@ -119,7 +126,9 @@ export async function collect(url, onStep = () => {}) {
       pageText, forms, pages, scripts: bodies.scripts, json: bodies.json, probes, dns,
     };
   } finally {
+    signal?.removeEventListener('abort', stop);
     await browser.close();
+    await guard?.close();
   }
 }
 

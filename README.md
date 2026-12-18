@@ -17,6 +17,8 @@ npm start
 
 Open http://127.0.0.1:4173. The page only listens on your own computer.
 
+To run it as a website other people sign in to, see [`HOSTING.md`](HOSTING.md).
+
 ## What you can do on the page
 
 - **Quick scan.** Paste a website address, paste the path of an app folder on your computer, or upload an app folder. You get a report in about a minute. Uploaded code is deleted when the scan ends.
@@ -134,6 +136,7 @@ Reports never use words like "compliant" or "guaranteed". The report writer refu
 | `report.mjs` | Writes the HTML reports and escapes all text taken from scanned sites |
 | `changes.mjs` | Compares a scan with the previous one |
 | `workspace.mjs`, `server.mjs`, `ui.html` | The local web page, clients and history |
+| `accounts.mjs`, `net-guard.mjs`, `limits.mjs` | Hosted mode only: accounts, the block on scanning private network addresses, rate limits, the scan queue and report deletion |
 | `scan.mjs` | The command line |
 
 To add a check, add an entry to the file in `checks/` for its area, with the laws it relates to, and add cases for it in `test/cases/`. To add a country, add it to `JURISDICTIONS` in `engine.mjs` and give the relevant checks a rule for it.
