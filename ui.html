@@ -498,7 +498,7 @@ async function run(endpoint, body, label) {
     const c = data.counts;
     const div = document.createElement('div');
     div.className = 'result';
-    div.innerHTML = `<a href="${data.reportUrl}" target="_blank" rel="noopener"></a><div class="counts">${countsText(c)} · <a href="${data.jsonUrl}">JSON</a></div>`;
+    div.innerHTML = `<a href="${data.reportUrl}" target="_blank" rel="noopener"></a><div class="counts">${countsText(c)} · <a href="${data.fixesUrl}" download>Fix list for an AI agent</a> · <a href="${data.jsonUrl}">JSON</a></div>`;
     div.querySelector('a').textContent = `Open the report for ${data.name}`;
     $('results').prepend(div);
   } catch (e) {

@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync
 import { basename, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_STEPS, DISCLAIMER, JURISDICTIONS, parseRegions, scanCombined, scanProject, scanWebsite, WEBSITE_STEPS } from './engine.mjs';
-import { renderHistory, renderIndex, renderSiteReport } from './report.mjs';
+import { renderFixList, renderHistory, renderIndex, renderSiteReport } from './report.mjs';
 import { isBad } from './changes.mjs';
 import { expandFolder, isFolder, openWorkspace, stampOf, targetLabel } from './workspace.mjs';
 import { checkTarget, HOSTED } from './net-guard.mjs';
@@ -114,8 +114,9 @@ function saveReport(ctx, report) {
   const id = randomUUID();
   mkdirSync(ctx.reportsDir, { recursive: true });
   writeFileSync(join(ctx.reportsDir, `${id}.json`), JSON.stringify({ disclaimer: DISCLAIMER, ...report }, null, 2));
-  writeFileSync(join(ctx.reportsDir, `${id}.html`), renderSiteReport(report, ctx.workspace.read().branding, DISCLAIMER));
-  return { id, name: report.name, kind: report.kind, counts: report.counts, reportUrl: `/reports/${id}.html`, jsonUrl: `/reports/${id}.json` };
+  writeFileSync(join(ctx.reportsDir, `${id}.md`), renderFixList(report, DISCLAIMER));
+  writeFileSync(join(ctx.reportsDir, `${id}.html`), renderSiteReport(report, ctx.workspace.read().branding, DISCLAIMER, { fixList: `${id}.md` }));
+  return { id, name: report.name, kind: report.kind, counts: report.counts, reportUrl: `/reports/${id}.html`, jsonUrl: `/reports/${id}.json`, fixesUrl: `/reports/${id}.md` };
 }
 
 // Write uploaded files under a fresh folder, refusing any path that would land outside it.
@@ -341,14 +342,17 @@ const routes = [
     const scans = ctx.workspace.scans(id, key).map(({ stamp, report }) => ({ report, href: scanHref(id, key, stamp) }));
     html(res, renderHistory(t ? targetLabel(t) : key, scans, ctx.workspace.read().branding, DISCLAIMER));
   }],
-  ['GET', `/clients/${UUID}/targets/${KEY}/scans/${STAMP}\\.(html|json)`, (req, res, ctx, id, key, stamp, ext) => {
+  ['GET', `/clients/${UUID}/targets/${KEY}/scans/${STAMP}\\.(html|json|md)`, (req, res, ctx, id, key, stamp, ext) => {
     if (HOSTED) ctx.workspace.client(id); // only the account's own clients
     const report = ctx.workspace.scan(id, key, stamp);
-    ext === 'json' ? send(res, 200, { disclaimer: DISCLAIMER, ...report }) : html(res, renderSiteReport(report, ctx.workspace.read().branding, DISCLAIMER));
+    if (ext === 'json') send(res, 200, { disclaimer: DISCLAIMER, ...report });
+    else if (ext === 'md') send(res, 200, renderFixList(report, DISCLAIMER), 'text/markdown; charset=utf-8');
+    else html(res, renderSiteReport(report, ctx.workspace.read().branding, DISCLAIMER, { fixList: `${stamp}.md` }));
   }],
-  ['GET', '/reports/([0-9a-f-]{36})\\.(html|json)', (req, res, ctx, id, ext) => {
+  ['GET', '/reports/([0-9a-f-]{36})\\.(html|json|md)', (req, res, ctx, id, ext) => {
     const file = join(ctx.reportsDir, `${id}.${ext}`);
-    existsSync(file) ? send(res, 200, readFileSync(file, 'utf8'), ext === 'html' ? 'text/html; charset=utf-8' : 'application/json') : send(res, 404, { error: 'Report not found.' });
+    const type = { html: 'text/html; charset=utf-8', json: 'application/json', md: 'text/markdown; charset=utf-8' }[ext];
+    existsSync(file) ? send(res, 200, readFileSync(file, 'utf8'), type) : send(res, 404, { error: 'Report not found.' });
   }],
 ].map(([method, pattern, handler, open = false]) => ({ method, re: new RegExp(`^${pattern}$`), handler, open }));
 

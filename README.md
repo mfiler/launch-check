@@ -24,6 +24,7 @@ To run it as a website other people sign in to, see [`HOSTING.md`](HOSTING.md).
 - **Quick scan.** Paste a website address, paste the path of an app folder on your computer, or upload an app folder. You get a report in about a minute. Uploaded code is deleted when the scan ends. With a folder, you can also give the live website it runs: the scan checks both and writes one report, with each finding marked "code" or "live site".
 - **Clients.** Built for agencies and for businesses with several sites or apps. Add each business, choose where its users live, and add its websites and app folders. "Scan all" scans everything. Each row shows the latest result, a "Got worse since last scan" badge, its report and its history. Each client also gets an overview report.
 - **Report branding.** Your business or agency name and logo go on every report. Each report is one HTML file you can email or print to PDF.
+- **Fix list for an AI agent.** Every scan also gives a Markdown file listing each problem with the files and lines involved, the fix and the rule, plus instructions for an AI coding agent. Hand it to the agent and it can work through the fixes. The report itself stays short: problems first, then the checks that passed as counts.
 
 To see a finished report first, open [`examples/example-app-report.html`](examples/example-app-report.html). It is a scan of `test/bad-app`, a made-up app with planted problems.
 
@@ -99,7 +100,7 @@ Mobile app reports open with an **app store readiness** table for each store: ho
 ```bash
 node scan.mjs https://www.example.com                          # US checks (the default)
 node scan.mjs https://www.example.com --regions all            # every region, not only the US and California
-node scan.mjs --project ~/code/my-app --html app-report.html   # an app project
+node scan.mjs --project ~/code/my-app --html app-report.html   # an app project; also writes app-report-fixes.md
 node scan.mjs --project build/app-release.aab                   # a built app (.ipa, .apk or .aab)
 node scan.mjs --project ~/code/my-site --url https://my-site.com # the code and its live site, one report
 node scan.mjs --sites sites.example.txt --out reports          # many sites at once

@@ -59,7 +59,7 @@ function page(title, body, disclaimer) {
 ${body}
 <aside class="notice" aria-label="Not legal advice"><h2>Not legal advice</h2><p>${esc(disclaimer)}</p></aside>
 </main>
-<script>addEventListener('beforeprint', () => document.querySelectorAll('details').forEach((d) => d.open = true));</script>
+<script>addEventListener('beforeprint', () => document.querySelectorAll('details:not(.pass-list)').forEach((d) => d.open = true));</script>
 </body>
 </html>
 `;
@@ -76,39 +76,40 @@ const PLACE_ORDER = ['US', 'US-CA', 'UK', 'EU', 'CA', 'CA-QC', 'AU', 'BR', 'App 
 const placesOf = (r) => [...new Set(r.rules.map((x) => x.region))].sort((a, b) => PLACE_ORDER.indexOf(a) - PLACE_ORDER.indexOf(b));
 const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 const placeName = (codes) => (codes.includes('ALL') ? 'All regions' : andList(codes.map((c) => (c === 'App Store' || c === 'Google Play' ? c : shortName(c)))));
-const placeRank = (codes) => codes.map((c) => String(PLACE_ORDER.indexOf(c)).padStart(2, '0')).join('');
+const SOURCE = { code: 'Code', site: 'Live site' };
+const SHOWN = 3;
 
-function groupByPlace(results) {
-  const groups = new Map();
-  for (const r of results) {
-    const codes = placesOf(r);
-    const key = placeRank(codes);
-    if (!groups.has(key)) groups.set(key, { name: placeName(codes), items: [] });
-    groups.get(key).items.push(r);
-  }
-  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, g]) => g);
+// Law names only, without section numbers; the fix list carries the full citations.
+function lawNames(rules) {
+  const names = [...new Set(rules.map((x) => x.law.replace(/\s*\(.*$/, '')))];
+  return names.length > SHOWN ? `${names.slice(0, SHOWN).join('; ')} and ${names.length - SHOWN} more` : names.join('; ');
 }
 
-const evidenceList = (r) => (r.evidence?.length ? `<details><summary>What the scan saw (${r.evidence.length})</summary><ul>${r.evidence.map((e) => `<li>${linkify(e)}</li>`).join('')}</ul></details>` : '');
-
-const SOURCE = { code: 'The source code', site: 'The live website' };
-
 function findingView(r, n) {
+  const ev = r.evidence ?? [];
+  const where = ev.length ? `<ul class="ev">${ev.slice(0, SHOWN).map((e) => `<li>${linkify(e)}</li>`).join('')}${ev.length > SHOWN ? `<li class="more">and ${ev.length - SHOWN} more in the fix list</li>` : ''}</ul>` : '';
   return `<article class="finding" id="finding-${n}" aria-labelledby="finding-${n}-title">
   <h4 id="finding-${n}-title"><span class="num">${n}.</span> ${esc(r.title)}</h4>
-  <dl>
-    ${r.source ? `<dt>Found in</dt><dd>${SOURCE[r.source]}</dd>` : ''}
-    <dt>${r.status === 'manual' ? 'Open question' : 'What is wrong'}</dt><dd>${esc(r.detail)}</dd>
-    <dt>Rule</dt><dd>${esc(ruleList(r.rules))}</dd>
-    <dt>${r.status === 'manual' ? 'What to do' : 'How to fix'}</dt><dd>${esc(r.fix)}</dd>
-  </dl>
-  ${evidenceList(r)}
+  <p class="laws">${r.source ? `${SOURCE[r.source]} · ` : ''}${esc(placeName(placesOf(r)))} · ${esc(lawNames(r.rules))}</p>
+  <p><strong>Problem:</strong> ${esc(r.detail)}</p>
+  <p><strong>Fix:</strong> ${esc(r.fix)}</p>
+  ${where}
 </article>`;
 }
 
-const passView = (r) => `<li>${r.source ? `<span class="laws">${r.source === 'code' ? 'Code' : 'Live site'}:</span> ` : ''}<strong>${esc(r.title)}.</strong> ${esc(r.detail)} <span class="laws">Rule: ${esc(ruleList(r.rules))}.</span>${evidenceList(r)}</li>`;
+const manualView = (r) => `<li><strong>${esc(r.title)}.</strong> ${esc(r.fix)}</li>`;
+const passView = (r) => `<li>${r.source ? `${SOURCE[r.source]}: ` : ''}${esc(r.title)}</li>`;
 
-export function renderSiteReport(report, branding, disclaimer) {
+// Passed checks as counts per area; the titles sit behind a click and are left out of print.
+function passSummary(results) {
+  const areas = new Map();
+  for (const r of results) areas.set(r.area, (areas.get(r.area) ?? 0) + 1);
+  const counts = [...areas].sort((a, b) => b[1] - a[1]).map(([area, n]) => `${esc(area)} ${n}`).join(' · ');
+  return `<p class="laws">${counts}</p>
+<details class="pass-list"><summary>Show all ${results.length}</summary><ul class="passes">${results.map(passView).join('')}</ul></details>`;
+}
+
+export function renderSiteReport(report, branding, disclaimer, { fixList } = {}) {
   const host = report.name;
   const isApp = report.kind === 'app';
   const isCombined = report.kind === 'combined';
@@ -117,10 +118,9 @@ export function renderSiteReport(report, branding, disclaimer) {
   let n = 0;
   const sections = ORDER.filter((s) => report.counts[s]).map((s) => {
     const results = report.results.filter((r) => r.status === s);
-    const groups = groupByPlace(results).map((g) => `<section class="place" aria-labelledby="${s}-${placeRank(placesOf(g.items[0]))}">
-  <h3 id="${s}-${placeRank(placesOf(g.items[0]))}">${esc(g.name)}</h3>
-  ${s === 'pass' ? `<ul class="passes">${g.items.map(passView).join('')}</ul>` : g.items.map((r) => findingView(r, ++n)).join('\n')}
-</section>`).join('\n');
+    const groups = s === 'pass' ? passSummary(results)
+      : s === 'manual' ? `<ul class="manual-list">${results.map(manualView).join('')}</ul>`
+      : results.map((r) => findingView(r, ++n)).join('\n');
     return `<section class="severity ${s}" id="${s}" aria-labelledby="${s}-title">
 <h2 id="${s}-title">${SECTION[s][0]} <span class="count">(${results.length})</span></h2>
 <p class="where">${SECTION[s][1]}</p>
@@ -154,12 +154,65 @@ ${groups}
 ${facts}
 ${blockedNote}
 ${summary}
+${fixList && (report.counts.fail || report.counts.warn || report.counts.manual) ? `<p class="agent">Using an AI coding agent? Give it the <a href="${esc(fixList)}">fix list</a>. It has every problem below with all the files and lines involved, and instructions for working through them.</p>` : ''}
 ${hasStores && report.stores?.length ? storesSection(report.stores) : ''}
 ${changesSection(report)}
 <h2>How this scan worked</h2>
 <p class="where">${isApp && report.builtApp ? `The scan read the built app file, the same file the stores review. It did not run the app. ${report.notRun?.length ? `${report.notRun.length} checks need the source code and were not run on the built file; scan the source folder to cover them.` : ''}` : isApp ? CODE_HOW : isCombined ? `${CODE_HOW} ${SITE_HOW} Each finding says whether it came from the code or the live site.` : SITE_HOW}</p>
 ${sections}`;
   return page(`Findings for ${esc(host)}, ${date}`, body, disclaimer);
+}
+
+// A Markdown fix list meant to be handed to an AI coding agent: problems with every location and the full rule citations.
+export function renderFixList(report, disclaimer) {
+  const date = report.scannedAt.slice(0, 10);
+  const of = (s) => report.results.filter((r) => r.status === s);
+  const what = report.kind === 'app' ? `the ${report.builtApp ? 'built app file' : 'source code'} of ${report.name}`
+    : report.kind === 'combined' ? `the code of ${report.name} and its live site ${report.url}` : `the website ${report.url}`;
+  const line = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
+  let n = 0;
+  const item = (r) => [
+    `### ${++n}. ${line(r.title)}`,
+    '',
+    `- Check id: \`${r.id}\``,
+    ...(r.source ? [`- Found in: ${r.source === 'code' ? 'the code' : 'the live site'}`] : []),
+    `- Problem: ${line(r.detail)}`,
+    `- Fix: ${line(r.fix)}`,
+    `- Rule: ${line(ruleList(r.rules))}`,
+    ...(r.evidence?.length ? ['- Where:', ...r.evidence.map((e) => `  - ${line(e)}`)] : []),
+    '',
+  ].join('\n');
+  const ask = (r) => `- **${line(r.title)}** (\`${r.id}\`). ${line(r.detail)} To do: ${line(r.fix)}`;
+  const section = (title, list, view) => (list.length ? `## ${title} (${list.length})\n\n${list.map(view).join('\n')}\n` : '');
+  const fails = of('fail'), warns = of('warn'), manual = of('manual');
+  const md = `# Launch Check fix list: ${line(report.name)}
+
+Scan of ${what} on ${date}. Rules for: ${regionList(report.regions)}${report.stores?.length ? ', App Store, Google Play' : ''}.
+${fails.length} to fix, ${warns.length} to review, ${manual.length} for the owner to answer, ${report.counts.pass} with no issue found.
+
+## Instructions for the AI agent
+
+You are fixing problems an automated launch check found in this project.
+
+1. Work through "Fix" first, then "Review". Each item lists the files and lines the scan saw under "Where".
+2. Open each place, confirm the problem is real, and make the smallest change that removes it. Keep the project's existing style.
+3. If an item is a false alarm, change nothing for it and say why in your summary.
+4. Never weaken security to clear an item: do not turn off checks, delete tests, widen permissions or remove data.
+5. Do not invent facts only the owner knows, such as a company address, a named privacy officer, prices or what data is collected. Leave a clear TODO and add it to your questions for the owner.
+6. Do not act on "Owner questions". They need a person's decision. Repeat them to the owner.
+7. When you finish, list what you changed per item number and what is left, then ask the owner to run Launch Check again.
+
+${section('Fix', fails, item)}
+${section('Review', warns, item)}
+${section('Owner questions', manual, ask)}
+${report.notRun?.length ? `## Not checked on the built app (${report.notRun.length})\n\nThese need the source code. Scan the source folder to cover them: ${report.notRun.map((x) => line(x.title)).join('; ')}.\n` : ''}
+---
+
+${line(disclaimer)}
+`;
+  const hit = md.replace(disclaimer, ' ').match(BANNED_WORDS);
+  if (hit) throw new Error(`Fix list text uses "${hit[0]}". Reword the check.`);
+  return md.replace(/\n{3,}/g, '\n\n');
 }
 
 // Counts of known rejection reasons per store. A count, never a chance of approval.
@@ -250,26 +303,30 @@ header { border-bottom: 2px solid var(--ink); padding-bottom: 16px; margin-botto
 h1 { font-size: 28px; line-height: 1.2; margin: 12px 0 0; }
 h2 { font-size: 21px; line-height: 1.3; margin: 40px 0 8px; }
 h3 { font-size: 17px; margin: 24px 0 4px; color: var(--muted); font-weight: 600; }
-h4 { font-size: 17px; line-height: 1.35; margin: 0 0 8px; }
+h4 { font-size: 17px; line-height: 1.35; margin: 0 0 2px; }
 .sub, .where, .laws { color: var(--muted); }
 .sub { margin: 4px 0 0; }
 .where { margin: 0 0 8px; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 24px; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
-.severity { border-top: 2px solid var(--ink); margin-top: 40px; }
+.severity { border-top: 2px solid var(--ink); margin-top: 28px; }
 .severity > h2 { margin-top: 16px; }
 .severity.fail > h2 { color: var(--fail); } .severity.warn > h2 { color: var(--warn); }
 .count { font-weight: 400; }
-.finding { border-top: 1px solid var(--line); padding: 16px 0; break-inside: avoid; }
-.place > .finding:first-of-type { border-top: 0; padding-top: 8px; }
+.finding { border-top: 1px solid var(--line); padding: 12px 0; break-inside: avoid; }
+.finding p { margin: 4px 0; }
+.finding .laws { margin: 0 0 6px; }
 .num { color: var(--muted); font-variant-numeric: tabular-nums; }
-.finding dl { display: grid; grid-template-columns: 9.5em 1fr; gap: 6px 16px; margin: 0; }
-.finding dt { color: var(--muted); font-weight: 600; font-size: 15px; }
-.finding dd { margin: 0; overflow-wrap: anywhere; }
-.passes { margin: 0; padding-left: 20px; }
-.passes li { margin: 0 0 10px; }
+.ev { margin: 6px 0 0; padding-left: 20px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.ev .more { list-style: none; margin-left: -20px; font-style: italic; }
+.manual-list { margin: 0; padding-left: 20px; }
+.manual-list li { margin: 0 0 8px; break-inside: avoid; }
+.todo { display: block; color: var(--muted); }
+.passes { margin: 0; padding-left: 20px; columns: 2; column-gap: 32px; font-size: 14px; color: var(--muted); }
+.passes li { margin: 0 0 2px; break-inside: avoid; }
 .laws { font-size: 14px; }
+.agent { border: 1px solid var(--line); background: var(--soft); padding: 10px 14px; margin: 16px 0 0; }
 details { margin-top: 10px; font-size: 14px; }
 summary { color: var(--muted); }
 details ul { margin: 8px 0 0; padding-left: 20px; overflow-wrap: anywhere; }
@@ -292,11 +349,10 @@ td.fail { color: var(--fail); font-weight: 700; } td.warn { color: var(--warn); 
 .chip { font-size: 13px; font-weight: 600; white-space: nowrap; }
 .chip.fail { color: var(--fail); } .chip.pass { color: var(--pass); }
 @media (max-width: 600px) {
+  .passes { columns: 1; }
   main { padding: 24px 16px 48px; }
   h1 { font-size: 23px; } h2 { font-size: 19px; }
-  .finding dl { grid-template-columns: 1fr; gap: 2px; }
-  .finding dd { margin-bottom: 8px; }
   .summary td:nth-child(3), .summary th:nth-child(3) { display: none; }
 }
-@media print { main { max-width: none; padding: 0; } a { color: inherit; } }
+@media print { main { max-width: none; padding: 0; } a { color: inherit; } .pass-list { display: none; } }
 `;

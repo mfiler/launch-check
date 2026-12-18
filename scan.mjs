@@ -7,13 +7,13 @@
 //   writes history/<date_time>/ and lists what changed since the newest earlier folder.
 // From another region: --proxy http://user:pass@host:port, or --from UK|EU|CA to use the proxy in
 //   LAUNCH_CHECK_PROXY_UK, _EU or _CA. Only the browser visits go through the proxy.
-// Client report options: --html report.html (one site), --agency "Agency name", --logo logo.png
+// Client report options: --html report.html (one site; also writes report-fixes.md for an AI agent, or name it with --fixes), --agency "Agency name", --logo logo.png
 //   sites.txt has one URL per line. Blank lines and lines starting with # are skipped.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { DISCLAIMER, parseRegions, proxyFor, regionName, scanCombined, scanProject, scanWebsite } from './engine.mjs';
 import { describe, diffReports, isBad, loadPrevious, previousRunDir, runFolderName } from './changes.mjs';
-import { loadBranding, renderIndex, renderSiteReport, ruleList } from './report.mjs';
+import { loadBranding, renderFixList, renderIndex, renderSiteReport, ruleList } from './report.mjs';
 
 const ICON = { fail: 'FAIL  ', warn: 'WARN  ', manual: 'CHECK ', pass: 'PASS  ', error: 'ERROR ' };
 
@@ -77,7 +77,8 @@ if (sitesFile) {
       report.previousScanAt = previous?.scannedAt ?? null;
       report.changes = diffReports(previous, report);
       writeFileSync(join(outDir, `${host}.json`), toJson(report));
-      writeFileSync(join(outDir, `${host}.html`), renderSiteReport(report, branding, DISCLAIMER));
+      writeFileSync(join(outDir, `${host}-fixes.md`), renderFixList(report, DISCLAIMER));
+      writeFileSync(join(outDir, `${host}.html`), renderSiteReport(report, branding, DISCLAIMER, { fixList: `${host}-fixes.md` }));
       rows.push({ url, report, file: `${host}.html` });
       const news = prevDir ? (previous ? `, ${report.changes.length} change(s) since last run` : ', first scan of this site') : '';
       console.log((report.blocked ? 'blocked' : `${report.counts.fail} fail, ${report.counts.warn} warn`) + news);
@@ -123,6 +124,9 @@ if (sitesFile) {
   const jsonPath = flag('--json');
   if (jsonPath) { writeFileSync(jsonPath, toJson(report)); console.log(`\nJSON report written to ${jsonPath}`); }
   const htmlPath = flag('--html');
-  if (htmlPath) { writeFileSync(htmlPath, renderSiteReport(report, branding, DISCLAIMER)); console.log(`Client report written to ${htmlPath}`); }
+  // The fix list goes next to the HTML report unless --fixes names another file.
+  const fixesPath = flag('--fixes') ?? (htmlPath ? htmlPath.replace(/(\.html?)?$/i, '-fixes.md') : null);
+  if (fixesPath) { writeFileSync(fixesPath, renderFixList(report, DISCLAIMER)); console.log(`Fix list for an AI agent written to ${fixesPath}`); }
+  if (htmlPath) { writeFileSync(htmlPath, renderSiteReport(report, branding, DISCLAIMER, { fixList: fixesPath && relative(dirname(resolve(htmlPath)), resolve(fixesPath)) })); console.log(`Client report written to ${htmlPath}`); }
   process.exitCode = report.blocked ? 2 : report.counts.fail ? 1 : 0; // 2 = site blocked the scan, 1 = something failed
 }
