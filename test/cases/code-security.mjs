@@ -1,4 +1,7 @@
 // Cases for checks/code-security.mjs. Each runs the real project collector on a few small files.
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { project } from './build.mjs';
 
 const NEXT = { name: 'app', dependencies: { next: '15.5.7', react: '19.2.1' } };
@@ -7,6 +10,20 @@ const c = (id, name, files, want) => ({ id, name, evidence: () => project({ 'pac
 const lock = (pkgs) => ({ name: 'app', lockfileVersion: 3, packages: { '': {}, ...Object.fromEntries(pkgs.map(([n, v, extra]) => [`node_modules/${n}`, { version: v, ...extra }])) } });
 const MIG = 'supabase/migrations/001_init.sql';
 const route = (body) => ({ 'app/api/x/route.ts': body });
+// A local OSV copy in the shape scripts/update-osv.mjs writes.
+const osv = (ecosystems) => {
+  const dir = mkdtempSync(join(tmpdir(), 'osv-'));
+  for (const [ecosystem, packages] of Object.entries(ecosystems)) writeFileSync(join(dir, `${ecosystem}.json`), JSON.stringify({ ecosystem, fetchedAt: new Date().toISOString(), records: 1, packages }));
+  return dir;
+};
+const OSV = osv({
+  npm: {
+    lodash: [{ id: 'GHSA-p6mc-m468-83gw', aliases: ['CVE-2020-8203'], summary: 'Prototype Pollution in lodash', severity: 'HIGH', ranges: [[{ introduced: '3.7.0' }, { fixed: '4.17.19' }]], versions: [], fixed: ['4.17.19'] }],
+    next: [{ id: 'GHSA-pre', aliases: [], summary: 'Canary-only bug', severity: 'MODERATE', ranges: [[{ introduced: '15.0.0-canary.0' }, { last_affected: '15.0.0-rc.1' }]], versions: [], fixed: [] }],
+  },
+  PyPI: { Django: [{ id: 'PYSEC-2023-225', aliases: ['CVE-2023-46695'], summary: 'Denial of service in UsernameField', severity: null, ranges: [], versions: ['4.2.6', '4.2.5'], fixed: ['4.2.7'] }] },
+});
+const withOsv = (files, dir = OSV) => async () => ({ ...(await project({ 'package.json': NEXT, ...files })), osvDir: dir });
 
 export const cases = [
   // ---------- Supabase policies
@@ -372,6 +389,11 @@ service cloud.firestore { match /databases/{database}/documents {
   c('code-vulnerable-deps', 'Next 15.2.0 (RSC RCE) fails', { 'package-lock.json': lock([['next', '15.2.0']]) }, 'fail'),
   c('code-vulnerable-deps', 'patched versions pass', { 'package-lock.json': lock([['next', '15.5.7'], ['lodash', '4.17.21'], ['axios', '1.12.0']]) }, 'pass'),
   c('code-vulnerable-deps', 'old lodash warns', { 'package-lock.json': lock([['lodash', '4.17.15']]) }, 'warn'),
+  { id: 'code-known-vulns', name: 'no local OSV copy asks for the update command', evidence: withOsv({ 'package-lock.json': lock([['lodash', '4.17.15']]) }, mkdtempSync(join(tmpdir(), 'osv-'))), want: 'manual' },
+  { id: 'code-known-vulns', name: 'lodash inside an advisory range fails', evidence: withOsv({ 'package-lock.json': lock([['lodash', '4.17.15']]) }), want: 'fail' },
+  { id: 'code-known-vulns', name: 'Django version listed for PyPI warns (no severity given)', evidence: withOsv({ 'requirements.txt': 'django==4.2.6\n' }), want: 'warn' },
+  { id: 'code-known-vulns', name: 'false alarm: the fixed version and a release after a canary-only range pass', evidence: withOsv({ 'package-lock.json': lock([['lodash', '4.17.19'], ['next', '15.0.0']]), 'requirements.txt': 'django==4.2.7\n' }), want: 'pass' },
+  { id: 'code-known-vulns', name: 'vulnerable package used only in development warns', evidence: withOsv({ 'package-lock.json': lock([['lodash', '4.0.0', { dev: true }]]) }), want: 'warn' },
   c('code-vulnerable-deps', 'old lodash in yarn.lock warns', { 'yarn.lock': 'lodash@^4.17.15:\n  version "4.17.15"\n  resolved "https://registry.yarnpkg.com/lodash"\n' }, 'warn'),
   c('code-vulnerable-deps', 'old axios in pnpm-lock.yaml warns', { 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n\npackages:\n\n  axios@1.6.0:\n    resolution: {integrity: sha512-x}\n" }, 'warn'),
   c('code-vulnerable-deps', 'false alarm: a Dart package that shares an npm name is not matched', { 'pubspec.lock': 'packages:\n  ws:\n    dependency: "direct main"\n    source: hosted\n    version: "7.0.0"\n' }, 'pass'),

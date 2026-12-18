@@ -1,6 +1,9 @@
 // Security and money-leak checks over an app or web project's source (collect-project.mjs evidence).
 // They read code only. None calls a server, so none can confirm a flaw is reachable: pattern matches
 // are 'warn' unless the code itself proves the problem.
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { list } from '../app-checks.mjs';
 
 // ---------------------------------------------------------------- rules
@@ -238,6 +241,52 @@ const lockJson = (ev) => cached(ev, 'lockjson', () => { try { return JSON.parse(
 // Installed npm packages: from the lockfile, or the exact versions package.json pins when there is none.
 const npmLock = (ev) => (ev.lock ?? []).filter((p) => (p.ecosystem ?? 'npm') === 'npm');
 const installed = (ev) => cached(ev, 'installed', () => (npmLock(ev).length ? npmLock(ev) : Object.entries(ev.deps).filter(([, v]) => /^\d+\.\d+\.\d+$/.test(String(v))).map(([name, version]) => ({ name, version, dev: false }))));
+
+// ---------------------------------------------------------------- OSV advisories (offline copy from scripts/update-osv.mjs)
+
+const OSV_DIR = fileURLToPath(new URL('../.cache/osv/', import.meta.url));
+const osvMemo = new Map();
+function osvData(dir, ecosystem) {
+  const file = join(dir, `${ecosystem}.json`);
+  const mtime = statSync(file, { throwIfNoEntry: false })?.mtimeMs;
+  if (!mtime) return null;
+  if (osvMemo.get(file)?.mtime !== mtime) {
+    const data = JSON.parse(readFileSync(file, 'utf8'));
+    const byName = new Map(Object.entries(data.packages).map(([n, a]) => [ecosystem === 'PyPI' ? pyName(n) : n, a]));
+    osvMemo.set(file, { mtime, data, byName });
+  }
+  return osvMemo.get(file);
+}
+const pyName = (n) => n.toLowerCase().replace(/[._-]+/g, '-');
+// Version order: numeric release parts first, then a pre-release ("-beta.1", "rc1") sorts before its release.
+function cmpVersion(a, b) {
+  const split = (v) => { const s = String(v).replace(/^v/, '').split('+')[0]; const rel = s.match(/^\d+(\.\d+)*/)?.[0] ?? ''; return [rel.split('.').map(Number), s.slice(rel.length).replace(/^[-.]/, '')]; };
+  const [ra, pa] = split(a);
+  const [rb, pb] = split(b);
+  for (let i = 0; i < Math.max(ra.length, rb.length); i++) if ((ra[i] || 0) !== (rb[i] || 0)) return (ra[i] || 0) - (rb[i] || 0);
+  if (!pa || !pb) return pa ? -1 : pb ? 1 : 0;
+  const xa = pa.split('.');
+  const xb = pb.split('.');
+  for (let i = 0; i < Math.max(xa.length, xb.length); i++) {
+    if (xa[i] === undefined || xb[i] === undefined) return xa[i] === undefined ? -1 : 1;
+    const d = /^\d+$/.test(xa[i]) && /^\d+$/.test(xb[i]) ? Number(xa[i]) - Number(xb[i]) : xa[i].localeCompare(xb[i]);
+    if (d) return d;
+  }
+  return 0;
+}
+// OSV affected ranges: each "introduced" opens an interval that the next "fixed", "limit" or "last_affected" closes.
+function osvAffects(version, adv) {
+  if (adv.versions?.length) return adv.versions.includes(version);
+  return adv.ranges.some((events) => {
+    let lo = null;
+    for (const e of events) {
+      if (e.introduced !== undefined) lo = e.introduced;
+      else if (lo !== null && (e.fixed ?? e.limit) !== undefined) { if ((lo === '0' || cmpVersion(version, lo) >= 0) && cmpVersion(version, e.fixed ?? e.limit) < 0) return true; lo = null; }
+      else if (lo !== null && e.last_affected !== undefined) { if ((lo === '0' || cmpVersion(version, lo) >= 0) && cmpVersion(version, e.last_affected) <= 0) return true; lo = null; }
+    }
+    return lo !== null && (lo === '0' || cmpVersion(version, lo) >= 0);
+  });
+}
 
 // ---------------------------------------------------------------- checks
 
@@ -1845,6 +1894,54 @@ export const checks = [
       if (!found.length) return pass(`${installed(ev).length} installed package(s) checked against a short list of widely exploited advisories; none matched. Run npm audit for the full picture.`);
       const status = found.some((x) => x.sev === 'fail') ? 'fail' : 'warn';
       return { status, detail: `${found.length} installed package version(s) have a well-known, published vulnerability.`, fix: `Update ${list([...new Set(found.map((x) => x.text.split('@')[0]))], 4)} to a fixed version (npm install <name>@latest), then run npm audit for anything this short list does not cover.`, evidence: found.map((x) => x.text) };
+    },
+  },
+  {
+    id: 'code-known-vulns',
+    area: 'Security',
+    title: 'No installed package version is listed in the OSV vulnerability database',
+    fix: 'Update each listed package to the version named after "fixed in", reinstall to refresh the lockfile, and rescan. Run "node scripts/update-osv.mjs" weekly so the local copy of the database stays current.',
+    rules: sec('A03:2025 Software Supply Chain Failures'),
+    run: (ev) => {
+      const dir = ev.osvDir ?? OSV_DIR;
+      const lock = ev.lock ?? [];
+      if (!lock.length) return pass('No lockfile found, so installed versions cannot be read. See the lockfile check.');
+      const ecos = [...new Set(lock.map((p) => p.ecosystem ?? 'npm'))];
+      const loaded = Object.fromEntries(ecos.map((e) => [e, osvData(dir, e)]).filter(([, d]) => d));
+      const missing = ecos.filter((e) => !loaded[e]);
+      const update = `node scripts/update-osv.mjs ${missing.join(' ')}`.trim();
+      if (!Object.keys(loaded).length) return { status: 'manual', detail: `The scan has no local copy of the OSV vulnerability database for ${list(ecos)}, so it could not look up the ${lock.length} installed package versions. Scans never download it themselves.`, fix: `Run "${update}" in the Launch Check folder (it downloads the database once), then rescan. Or run "npm audit" or OSV-Scanner in the project.` };
+      const found = [];
+      for (const p of lock) {
+        const eco = p.ecosystem ?? 'npm';
+        const advisories = loaded[eco]?.byName.get(eco === 'PyPI' ? pyName(p.name) : p.name) ?? [];
+        for (const a of advisories) {
+          if (!osvAffects(p.version, a)) continue;
+          const serious = a.severity === 'MALICIOUS' || a.severity === 'CRITICAL' || a.severity === 'HIGH';
+          const fixedIn = a.fixed.filter((v) => cmpVersion(v, p.version) > 0).sort(cmpVersion)[0];
+          found.push({
+            name: p.name,
+            fail: serious && !p.dev,
+            text: `${p.name}@${p.version}${eco === 'npm' ? '' : ` (${eco})`}${p.dev ? ', development only' : ''}: ${a.severity === 'MALICIOUS' ? 'malware' : (a.severity ?? 'unrated').toLowerCase()}, ${a.summary || a.id} (${[a.id, ...a.aliases].join(', ')})${fixedIn ? `; fixed in ${fixedIn}` : '; no fixed version yet'}`,
+          });
+        }
+      }
+      const ages = Object.values(loaded).map((d) => Math.floor((Date.now() - Date.parse(d.data.fetchedAt)) / 864e5));
+      const age = Math.max(...ages);
+      const note = `${missing.length ? ` No local copy for ${list(missing)}; run "${update}" to add it.` : ''}${age > 30 ? ` The local copy is ${age} days old; run "node scripts/update-osv.mjs" to refresh it.` : ''}`;
+      if (!found.length) {
+        const checked = lock.filter((p) => loaded[p.ecosystem ?? 'npm']).length;
+        if (age > 30 || missing.length) return { status: 'manual', detail: `${checked} installed package version(s) checked against the OSV database; none matched.${note}`, fix: `Run "${missing.length ? update : 'node scripts/update-osv.mjs'}" and rescan.` };
+        return pass(`${checked} installed package version(s) checked against the OSV database (downloaded ${age} day(s) ago); none has a published advisory.`);
+      }
+      found.sort((a, b) => b.fail - a.fail);
+      const names = [...new Set(found.map((x) => x.name))];
+      return {
+        status: found.some((x) => x.fail) ? 'fail' : 'warn',
+        detail: `${found.length} published advisor${found.length === 1 ? 'y applies' : 'ies apply'} to ${names.length} installed package(s)${found.some((x) => x.fail) ? ', including high or critical ones in code that ships' : ''}.${note}`,
+        fix: `Update ${list(names, 4)} to the "fixed in" version shown, reinstall, and rescan. Where no fix exists, replace the package.`,
+        evidence: found.slice(0, 20).map((x) => x.text).concat(found.length > 20 ? [`and ${found.length - 20} more`] : []),
+      };
     },
   },
   {
