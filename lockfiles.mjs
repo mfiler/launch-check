@@ -92,7 +92,7 @@ function pnpmLock(text) {
   };
   for (const [k, v] of Object.entries(y.packages ?? {})) {
     const p = parse(k);
-    if (p) out.set(`${p.name}@${p.version}`, { ...p, license: '', dev: v.dev === 'true', ecosystem: 'npm', _deps: v.dependencies });
+    if (p) out.set(`${p.name}@${p.version}`, { ...p, license: '', dev: v.dev === 'true', ecosystem: 'npm' });
   }
   // v9 records no dev flag; walk the snapshots graph from the importers' production dependencies.
   if (y.snapshots && y.importers) {
@@ -105,7 +105,7 @@ function pnpmLock(text) {
     const prod = new Set([...seen].map((k) => { const p = parse(k); return p && `${p.name}@${p.version}`; }));
     for (const [k, e] of out) e.dev = !prod.has(k);
   }
-  return [...out.values()].map(({ _deps, ...e }) => e);
+  return [...out.values()];
 }
 
 function pubspecLock(text) {
