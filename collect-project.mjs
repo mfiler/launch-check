@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { readLockfiles } from './lockfiles.mjs';
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'Pods', 'build', 'dist', 'web-build', '.expo', '.next', '.nuxt', '.svelte-kit', '.output', '.vercel', '.gradle', 'DerivedData', '.turbo', 'coverage', 'vendor', '__pycache__', '.venv', 'venv', '.terraform']);
 // Web frameworks, server languages, infrastructure and email templates as well as mobile code.
@@ -258,11 +259,8 @@ export async function collectProject(root) {
     hasNativeFolder: appFiles.some((p) => p.startsWith('android/')),
   };
 
-  // Every installed package with its version and licence, from the npm lockfile (v2 and v3 record licences).
-  const lockJson = readJson(join(root, 'package-lock.json'));
-  const lock = lockJson?.packages
-    ? Object.entries(lockJson.packages).filter(([k]) => k.startsWith('node_modules/')).map(([k, v]) => ({ name: k.replace(/^.*node_modules\//, ''), version: v.version ?? '', license: typeof v.license === 'string' ? v.license : '', dev: !!v.dev, installScript: !!v.hasInstallScript, deprecated: v.deprecated ?? null }))
-    : [];
+  // Every installed package with its version and licence, from whichever lockfiles the project has.
+  const { lock, lockFiles } = readLockfiles(root, appFiles);
   const textFiles = appFiles.filter((f) => TEXT_EXT.test(f));
   const grepAll = (re) => textFiles.filter((p) => re.test(read(p)));
 
@@ -270,7 +268,7 @@ export async function collectProject(root) {
 
   return {
     root, appName: expo?.name ?? pkg.name ?? root.split(/[\\/]/).pop(), framework, deps, expo, pluginOptions,
-    files: appFiles, sourceFiles, textFiles, tracked, grep, grepAll, read, code, lock,
+    files: appFiles, sourceFiles, textFiles, tracked, grep, grepAll, read, code, lock, lockFiles,
     iosStrings, iosNeeded, iosUnknownLibs, androidPermissions: [...androidPermissions],
     privacyManifest: !!expo?.ios?.privacyManifests || appFiles.some((p) => p.endsWith('PrivacyInfo.xcprivacy')),
     encryptionDeclared: expo?.ios?.config?.usesNonExemptEncryption !== undefined || expo?.ios?.infoPlist?.ITSAppUsesNonExemptEncryption !== undefined

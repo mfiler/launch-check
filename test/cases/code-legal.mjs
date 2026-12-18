@@ -160,6 +160,8 @@ export const cases = [
   // licences
   { id: 'law-copyleft-licenses', name: 'AGPL package shipped', evidence: P({ 'package.json': pk({ ghostscript4js: '1.0.0' }), 'package-lock.json': lock([['ghostscript4js', 'AGPL-3.0', false], ['react', 'MIT', false]]) }), want: 'fail' },
   { id: 'law-copyleft-licenses', name: 'GPL package shipped', evidence: P({ 'package.json': pk({ gpllib: '1.0.0' }), 'package-lock.json': lock([['gpllib', 'GPL-3.0', false]]) }), want: 'warn' },
+  { id: 'law-copyleft-licenses', name: 'GPL package from an installed yarn project', evidence: P({ 'package.json': pk({ gpllib: '^1.0.0' }, { devlib: '^1.0.0' }), 'yarn.lock': 'gpllib@^1.0.0:\n  version "1.0.0"\n\ndevlib@^1.0.0:\n  version "2.0.0"\n', 'node_modules/gpllib/package.json': { name: 'gpllib', version: '1.0.0', license: 'GPL-3.0' }, 'node_modules/devlib/package.json': { name: 'devlib', version: '2.0.0', license: 'AGPL-3.0' } }), want: 'warn' },
+  { id: 'law-copyleft-licenses', name: 'Flutter lockfile with no licences needs a manual check', evidence: P({ 'pubspec.yaml': 'name: app', 'pubspec.lock': 'packages:\n  http:\n    dependency: "direct main"\n    source: hosted\n    version: "1.2.0"\n' }), want: 'manual' },
   { id: 'law-copyleft-licenses', name: 'false alarm: GPL only in dev tools and dual licences', evidence: P({ 'package.json': pk({ jszip: '1.0.0' }), 'package-lock.json': lock([['jszip', '(MIT OR GPL-3.0-or-later)', false], ['gpltool', 'GPL-3.0', true]]) }), want: 'pass' },
 
   { id: 'law-oss-notices', name: 'mobile app with no notices', evidence: P({ ...expo({ react: '19.0.0' }), 'package-lock.json': lock([['react', 'MIT', false]]) }), want: 'warn' },

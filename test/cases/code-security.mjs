@@ -372,6 +372,9 @@ service cloud.firestore { match /databases/{database}/documents {
   c('code-vulnerable-deps', 'Next 15.2.0 (RSC RCE) fails', { 'package-lock.json': lock([['next', '15.2.0']]) }, 'fail'),
   c('code-vulnerable-deps', 'patched versions pass', { 'package-lock.json': lock([['next', '15.5.7'], ['lodash', '4.17.21'], ['axios', '1.12.0']]) }, 'pass'),
   c('code-vulnerable-deps', 'old lodash warns', { 'package-lock.json': lock([['lodash', '4.17.15']]) }, 'warn'),
+  c('code-vulnerable-deps', 'old lodash in yarn.lock warns', { 'yarn.lock': 'lodash@^4.17.15:\n  version "4.17.15"\n  resolved "https://registry.yarnpkg.com/lodash"\n' }, 'warn'),
+  c('code-vulnerable-deps', 'old axios in pnpm-lock.yaml warns', { 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n\npackages:\n\n  axios@1.6.0:\n    resolution: {integrity: sha512-x}\n" }, 'warn'),
+  c('code-vulnerable-deps', 'false alarm: a Dart package that shares an npm name is not matched', { 'pubspec.lock': 'packages:\n  ws:\n    dependency: "direct main"\n    source: hosted\n    version: "7.0.0"\n' }, 'pass'),
 
   // ---------- compromised
   c('code-compromised-packages', 'hijacked debug 4.4.2 fails', { 'package-lock.json': lock([['debug', '4.4.2']]) }, 'fail'),

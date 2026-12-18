@@ -235,8 +235,9 @@ const parseV = (v) => (String(v).match(/^(\d+)\.(\d+)\.(\d+)/) ?? []).slice(1).m
 const cmpV = (a, b) => { const x = parseV(a); const y = parseV(b); for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0); return 0; };
 const inRange = (v, lo, hi) => parseV(v).length === 3 && cmpV(v, lo) >= 0 && cmpV(v, hi) < 0;
 const lockJson = (ev) => cached(ev, 'lockjson', () => { try { return JSON.parse(ev.read('package-lock.json') || 'null'); } catch { return null; } });
-// Installed packages: from the npm lockfile, or the exact versions package.json pins when there is none.
-const installed = (ev) => cached(ev, 'installed', () => (ev.lock?.length ? ev.lock : Object.entries(ev.deps).filter(([, v]) => /^\d+\.\d+\.\d+$/.test(String(v))).map(([name, version]) => ({ name, version, dev: false }))));
+// Installed npm packages: from the lockfile, or the exact versions package.json pins when there is none.
+const npmLock = (ev) => (ev.lock ?? []).filter((p) => (p.ecosystem ?? 'npm') === 'npm');
+const installed = (ev) => cached(ev, 'installed', () => (npmLock(ev).length ? npmLock(ev) : Object.entries(ev.deps).filter(([, v]) => /^\d+\.\d+\.\d+$/.test(String(v))).map(([name, version]) => ({ name, version, dev: false }))));
 
 // ---------------------------------------------------------------- checks
 
