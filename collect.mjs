@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { detectPlatform } from './platforms.mjs';
 import { loadCookieDb } from './cookie-db.mjs';
 import { hostOf, sameSite, WIDGET_VENDORS } from './domains.mjs';
-import { probe, readDns, readForms, recordBodies, visitPages } from './collect-extra.mjs';
+import { keyboardWalk, openConsentSettings, probe, readDns, readForms, readTransport, recordBodies, runEqualAccess, visitFlowPages, visitPages } from './collect-extra.mjs';
 
 const require = createRequire(import.meta.url);
 const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
@@ -15,16 +15,19 @@ const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const autoconsentDist = dirname(require.resolve('@duckduckgo/autoconsent'));
 const autoconsentScript = join(autoconsentDist, 'autoconsent.playwright.js');
 const autoconsentRules = JSON.parse(readFileSync(join(autoconsentDist, '..', 'rules', 'rules.json'), 'utf8'));
+// IBM Equal Access is optional: without it the scan still runs and its check says it was skipped.
+const aceSource = (() => { try { return readFileSync(require.resolve('accessibility-checker-engine/ace.js'), 'utf8'); } catch { return null; } })();
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const EXTRA_PAGES = 3; // pages beyond the home page that get an accessibility scan
 // Extra Chrome flags as a JSON array. The check audit uses it to keep test pages' tracker requests
 // from leaving the machine (--host-resolver-rules); normal scans leave it unset.
 const chromeArgs = () => (process.env.SCANNER_CHROME_ARGS ? JSON.parse(process.env.SCANNER_CHROME_ARGS) : []);
 
-export async function collect(url, onStep = () => {}) {
+// options.proxy: an http(s) or socks5 proxy URL, so the browser visits look like they come from the proxy's region.
+export async function collect(url, onStep = () => {}, options = {}) {
   onStep(0);
   const cookieDb = await loadCookieDb();
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: chromeArgs() });
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: chromeArgs(), proxy: proxySettings(options.proxy) });
   try {
     const context = await browser.newContext({ locale: 'en-US', bypassCSP: true }); // bypassCSP lets us inject axe-core
     const page = await context.newPage();
@@ -62,9 +65,11 @@ export async function collect(url, onStep = () => {}) {
     );
     const pageText = (await page.innerText('body').catch(() => '')).slice(0, 200000);
     const forms = await readForms(page).catch(() => []);
+    const keyboard = await keyboardWalk(page).catch((e) => ({ tested: false, error: e.message.split('\n')[0] }));
 
     onStep(1);
-    const axePages = [{ url: finalUrl, violations: await runAxe(page) }];
+    const aceRuns = [];
+    const axePages = [{ url: finalUrl, violations: await testPage(page, aceRuns) }];
 
     const POLICY = /privacy (policy|notice|statement)|^privacy$|datenschutz|confidentialit|privacidad|privacybeleid/i;
     // The site's own policy: a same-site link first, then a pop-up control, then a policy hosted elsewhere.
@@ -95,7 +100,7 @@ export async function collect(url, onStep = () => {}) {
       const p = await context.newPage();
       try {
         const res = await p.goto(href, { waitUntil: 'load', timeout: 30000 });
-        if (res && res.status() < 400) axePages.push({ url: p.url(), violations: await runAxe(p) });
+        if (res && res.status() < 400) axePages.push({ url: p.url(), violations: await testPage(p, aceRuns) });
       } catch { /* a page that fails to load is skipped, not reported as a violation */ }
       await p.close();
     }
@@ -106,20 +111,40 @@ export async function collect(url, onStep = () => {}) {
     const rejectTest = await rejectAndReload(browser, finalUrl);
     onStep(6);
     const pages = await visitPages(context, links, finalUrl, [privacyPolicy?.url]);
-    const [probes, dns] = await Promise.all([probe(new URL(finalUrl).origin, bodies.scripts), readDns(siteHost)]);
+    const flowPages = await visitFlowPages(context, links, finalUrl, platform?.name);
+    const consentLayer = banner.found ? await consentSettings(context, finalUrl) : null;
+    const [probes, dns, transport] = await Promise.all([probe(new URL(finalUrl).origin, bodies.scripts), readDns(siteHost), readTransport(siteHost)]);
     const label = (c) => ({ ...c, ocd: cookieDb.cookie(c.name) });
 
     return {
       url, finalUrl, siteHost: safeHost(finalUrl), status: response?.status() ?? 0, title,
       headers, html, platform: platform?.name ?? null, platformAdvice: platform?.advice ?? null,
-      requests: requestsBeforeConsent, gpcLoaded: gpc.loaded, gpcRequests: gpc.requests, cookies: cookies.map(label), links, banner, privacyPolicy,
+      requests: [...requestsBeforeConsent, ...flowPages.flatMap((f) => f.requests)], gpcLoaded: gpc.loaded, gpcRequests: gpc.requests, cookies: cookies.map(label), links, banner, privacyPolicy,
       rejectTest: rejectTest.cookiesAfter ? { ...rejectTest, cookiesAfter: rejectTest.cookiesAfter.map(label) } : rejectTest,
       cookieDb: { available: cookieDb.available, entries: cookieDb.entries ?? 0 },
       axe: mergeAxe(axePages),
-      pageText, forms, pages, scripts: bodies.scripts, json: bodies.json, probes, dns,
+      pageText, forms: [...forms, ...flowPages.flatMap((f) => f.forms)], pages, scripts: bodies.scripts, json: bodies.json, probes, dns,
+      keyboard, equalAccess: mergeAce(aceRuns), consentLayer, transport,
+      flowPages: flowPages.map(({ requests, forms: f, ...rest }) => ({ ...rest, requests: requests.length, forms: f.length })),
+      origin: proxyLabel(options.proxy),
     };
   } finally {
     await browser.close();
+  }
+}
+
+// A fresh tab in the same unconsented session, so opening the settings cannot change the home page's evidence.
+// Opening the banner's settings is not consent; the before-consent cookies and requests were recorded earlier.
+async function consentSettings(context, url) {
+  const p = await context.newPage();
+  try {
+    await p.goto(url, { waitUntil: 'load', timeout: 45000 });
+    await p.waitForTimeout(3000);
+    return await openConsentSettings(p);
+  } catch (e) {
+    return { opened: false, control: null, error: e.message.split('\n')[0] };
+  } finally {
+    await p.close().catch(() => {});
   }
 }
 
@@ -145,8 +170,47 @@ async function scrollThrough(page) {
 async function runAxe(page) {
   await page.addScriptTag({ content: axeSource });
   const r = await page.evaluate((tags) => window.axe.run(document, { runOnly: { type: 'tag', values: tags } }), AXE_TAGS);
-  return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, helpUrl: v.helpUrl, nodes: v.nodes.length }));
+  return r.violations.map((v) => ({
+    id: v.id, impact: v.impact, help: v.help, helpUrl: v.helpUrl, nodes: v.nodes.length,
+    targets: v.nodes.slice(0, 100).map((n) => (n.target.length === 1 && typeof n.target[0] === 'string' ? n.target[0] : null)).filter(Boolean),
+  }));
 }
+
+// axe first, then IBM Equal Access on the same page state, keeping only what axe missed.
+async function testPage(page, aceRuns) {
+  const violations = await runAxe(page);
+  if (aceSource) {
+    const ace = await runEqualAccess(page, aceSource, violations).catch((e) => ({ error: e.message.split('\n')[0] }));
+    aceRuns.push({ url: page.url(), ...ace });
+  }
+  return violations.map(({ targets, ...v }) => v);
+}
+
+function mergeAce(runs) {
+  if (!aceSource) return { available: false, reason: 'The accessibility-checker-engine package is not installed.' };
+  const ok = runs.filter((r) => !r.error);
+  if (!ok.length) return { available: false, reason: runs[0]?.error ?? 'The engine did not run.' };
+  const byRule = new Map();
+  for (const run of ok) {
+    for (const f of run.failures) {
+      const m = byRule.get(f.ruleId) ?? { ruleId: f.ruleId, message: f.message, count: 0, pages: [], samples: [] };
+      m.count++;
+      if (!m.pages.includes(run.url)) m.pages.push(run.url);
+      if (m.samples.length < 3 && f.element) m.samples.push(f.element);
+      byRule.set(f.ruleId, m);
+    }
+  }
+  return { available: true, pagesScanned: ok.map((r) => r.url), duplicates: ok.reduce((n, r) => n + r.duplicates, 0), violations: [...byRule.values()] };
+}
+
+// Playwright wants the proxy's credentials apart from its address.
+function proxySettings(proxy) {
+  if (!proxy) return undefined;
+  const u = new URL(proxy);
+  return { server: `${u.protocol}//${u.host}`, ...(u.username ? { username: decodeURIComponent(u.username), password: decodeURIComponent(u.password) } : {}) };
+}
+// Names the proxy by host only, so a report never repeats its password.
+export const proxyLabel = (proxy) => (proxy ? new URL(proxy).host : 'direct');
 
 // One entry per rule across all scanned pages, with the pages it failed on.
 function mergeAxe(pages) {

@@ -92,7 +92,10 @@ node scan.mjs https://www.example.com --regions all            # add California,
 node scan.mjs --project ~/code/my-app --html app-report.html   # an app project
 node scan.mjs --sites sites.example.txt --out reports          # many sites at once
 node scan.mjs https://www.example.com --html report.html --agency "Your Agency" --logo logo.png
+node scan.mjs https://www.example.com --regions UK,EU --from UK  # see what UK visitors see
 ```
+
+**Scanning from another region.** Sites change banners and trackers by visitor location. `--proxy http://user:pass@host:port` sends the browser visits through a proxy; `--from UK`, `--from EU` or `--from CA` uses the proxy in `LAUNCH_CHECK_PROXY_UK`, `LAUNCH_CHECK_PROXY_EU` or `LAUNCH_CHECK_PROXY_CA`. The report names the proxy host (never its password). File, certificate and email-record checks still run from this computer.
 
 Many-site mode writes `index.html` (open this first), one report per site, and a `summary.csv` that opens in any spreadsheet. A site that errors or blocks the scanner gets its own row and does not stop the rest.
 

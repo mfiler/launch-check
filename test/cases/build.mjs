@@ -32,7 +32,37 @@ export function site(over = {}) {
     scripts: [],
     json: [],
     probes: PROBE_PATHS.map((path) => ({ path, status: 404, type: 'text/html', length: 0, sample: '' })),
-    dns: { domain: host, checked: true, spf: ['v=spf1 include:_spf.google.com -all'], dmarc: ['v=DMARC1; p=reject'], mx: true },
+    dns: {
+      domain: host, checked: true, spf: ['v=spf1 include:_spf.google.com -all'], dmarc: ['v=DMARC1; p=reject'], mx: true,
+      dkim: { tried: ['google', 'default', 'selector1', 'selector2', 'k1', 's1', 'mail'], found: [{ selector: 'google', record: `v=DKIM1; k=rsa; p=${'A'.repeat(392)}` }] },
+      caa: { checked: true, name: host, records: ['issue letsencrypt.org'] },
+    },
+    keyboard: keyboard(),
+    equalAccess: { available: true, pagesScanned: [`https://${host}/`], duplicates: 0, violations: [] },
+    consentLayer: null,
+    flowPages: [],
+    transport: {
+      checked: true, domain: host,
+      redirect: { start: `http://${host}/`, hops: [{ url: `http://${host}/`, status: 301, location: `https://${host}/` }], final: `https://${host}/`, endsHttps: true, servesHttp: false, unreachable: false },
+      tls: { ok: true, authorized: true, error: null, validFrom: new Date(Date.now() - 30 * 86400000).toISOString(), validTo: new Date(Date.now() + 60 * 86400000).toISOString(), issuer: "Let's Encrypt, R11", subject: host, protocol: 'TLSv1.3' },
+    },
+    origin: 'direct',
+    ...over,
+  };
+}
+
+// A keyboard walk: a skip link, three menu links and two content links, each with a visible focus style.
+export function keyboard(over = {}) {
+  const step = (tag, text, more = {}) => ({ tag, text, role: '', href: '', inViewport: true, inDialog: false, inNav: false, indicator: true, ...more });
+  return {
+    tested: true, presses: 7, outcome: 'wrapped',
+    steps: [
+      step('a', 'Skip to main content', { href: '#main' }),
+      step('a', 'Shop', { inNav: true }), step('a', 'About', { inNav: true }), step('a', 'Cart', { inNav: true }),
+      step('a', 'Read more'), step('button', 'Subscribe'),
+    ].map((s, id) => ({ id, ...s })),
+    trap: null, skipLink: { text: 'Skip to main content', href: '#main', targetExists: true }, mainLandmark: true,
+    nav: { present: true, reached: true, passed: true }, unreached: [], unreachedCount: 0,
     ...over,
   };
 }

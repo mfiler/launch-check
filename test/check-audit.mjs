@@ -191,6 +191,53 @@ const SITES = {
     pages: (b) => ({ '': doc('Video Shop', `<main><h1>Video Shop</h1><iframe title="Product video" src="https://www.youtube-nocookie.com/embed/abc"></iframe></main>${legalLinks(b)}<script>${pixel(FB)}</script>`), ...subpages(b) }),
     expect: { 'video-pixel': 'warn' },
   },
+  'keyboard-good': {
+    why: 'Skip link to #main, a header menu, default focus outlines, every control reachable by Tab',
+    pages: (b) => ({
+      '': doc('Keys Shop', `<a href="#main">Skip to main content</a><header><nav aria-label="Main"><a href="${b}about">About</a> <a href="${b}terms">Shoes</a> <a href="${b}privacy">Socks</a> <a href="${b}choices">Sale</a></nav></header>
+        <main id="main"><h1>Keys Shop</h1><a href="${b}about">Read more</a> <button>Add to cart</button> <label>Email <input type="email" name="email"></label></main>${legalLinks(b)}`),
+      ...subpages(b),
+    }),
+    expect: { 'deep-keyboard-focus-visible': 'pass', 'deep-keyboard-no-trap': 'pass', 'deep-keyboard-skip-link': 'pass', 'deep-keyboard-nav-reachable': 'pass', 'deep-keyboard-unreached': 'pass' },
+  },
+  'keyboard-bad': {
+    why: 'Focus outline removed, menu links taken out of the Tab order, a div "button", and a field that swallows Tab',
+    pages: (b) => ({
+      '': doc('Trap Shop', `<style>*:focus { outline: none; }</style><header><nav aria-label="Main"><a tabindex="-1" href="${b}about">About</a> <a tabindex="-1" href="${b}terms">Shoes</a> <a tabindex="-1" href="${b}privacy">Socks</a></nav></header>
+        <main><h1>Trap Shop</h1>${[1, 2, 3, 4, 5, 6].map((i) => `<a href="${b}about#${i}">Item ${i}</a>`).join(' ')}
+        <div role="button" onclick="void 0">Buy now</div>
+        <input aria-label="Coupon" onkeydown="if (event.key === 'Tab') event.preventDefault()"> <a href="${b}about#after">After the trap</a></main>${legalLinks(b)}`),
+      ...subpages(b),
+    }),
+    expect: { 'deep-keyboard-focus-visible': 'fail', 'deep-keyboard-no-trap': 'fail', 'deep-keyboard-nav-reachable': 'fail', 'deep-keyboard-unreached': 'warn' },
+  },
+  'consent-settings': {
+    why: 'Banner whose "Manage preferences" panel has analytics and marketing pre-ticked and ad profiling on "legitimate interest"',
+    pages: (b) => ({
+      '': doc('Settings Shop', `<main><h1>Settings Shop</h1></main>${legalLinks(b)}
+        <div id="cb" role="dialog" aria-label="Cookie consent" style="position:fixed;bottom:0;left:0;right:0;background:#fff;padding:16px">
+          <p>We use cookies for analytics and advertising.</p><button>Accept all</button> <button>Reject all</button> <button id="manage">Manage preferences</button>
+          <div id="prefs" hidden><h2>Cookie preferences</h2>
+            <label><input type="checkbox" checked disabled> Strictly necessary</label>
+            <label><input type="checkbox" checked> Analytics</label>
+            <label><input type="checkbox" checked> Marketing</label>
+            <label><input type="checkbox" checked> Create profiles for personalised advertising (legitimate interest)</label>
+          </div>
+        </div><script>document.getElementById('manage').onclick = () => { document.getElementById('prefs').hidden = false; };</script>`),
+      ...subpages(b),
+    }),
+    expect: { 'deep-consent-preticked': 'fail', 'deep-consent-legit-interest': 'warn' },
+  },
+  'login-pixel': {
+    why: 'The home page is clean; the linked sign-in page fires the Meta pixel and has a password form',
+    pages: (b) => ({
+      '': doc('Login Shop', `<main><h1>Login Shop</h1><a href="${b}login">Sign in</a></main>${legalLinks(b)}`),
+      login: doc('Sign in', `<main><h1>Sign in</h1><form method="post" action="${b}session"><label>Email <input type="email" name="email" autocomplete="email"></label>
+        <label>Password <input type="password" name="password"></label><button>Sign in</button></form></main><script>${pixel(FB)}</script>`),
+      ...subpages(b),
+    }),
+    expect: { 'pixel-lawsuit-risk': 'warn', 'deep-consent-preticked': 'pass' },
+  },
   challenge: {
     why: 'A bot check page ("Just a moment...") returned with HTTP 200 and one link',
     pages: () => ({ '': doc('Just a moment...', '<main><h1>Verifying you are human. This may take a few seconds.</h1><a href="https://www.cloudflare.com/">Cloudflare</a></main>') }),

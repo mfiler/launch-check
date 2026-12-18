@@ -134,6 +134,7 @@ ${groups}
   <dt>${isApp ? 'App' : 'Website'}</dt><dd>${what}</dd>
   <dt>Scanned</dt><dd>${date}</dd>
   <dt>Rules for</dt><dd>${esc(regionList(report.regions))}${isApp ? ', App Store, Google Play' : ''}</dd>
+  ${!isApp && report.origin ? `<dt>Scanned from</dt><dd>${report.origin === 'direct' ? 'This computer’s network' : `Proxy ${esc(report.origin)}${report.from ? ` (${esc(report.from)})` : ''}`}</dd>` : ''}
   ${!isApp && report.platform ? `<dt>Runs on</dt><dd>${esc(report.platform)}</dd>` : ''}
 </dl>`;
   const body = `${header(branding, isApp ? 'App launch check: privacy, security, store rules and law' : 'Website launch check: privacy, security, accessibility and law', '')}
@@ -142,7 +143,7 @@ ${report.blocked ? `<p class="blocked">The site blocked the automated scan (HTTP
 ${summary}
 ${changesSection(report)}
 <h2>How this scan worked</h2>
-<p class="where">${isApp ? 'The scan read the app’s source code and settings. It did not run the app, so anything decided at run time, such as what a server sends, needs a person to confirm.' : 'The scan opened the site four times from one location: as a visitor who clicks nothing, with the Global Privacy Control signal on, as a visitor who clicks “reject all”, and on the privacy policy page. It checked accessibility on the home page and up to three more pages. Many sites show different banners and trackers depending on where the visitor is, so results apply to visitors where the scan ran.'}</p>
+<p class="where">${isApp ? 'The scan read the app’s source code and settings. It did not run the app, so anything decided at run time, such as what a server sends, needs a person to confirm.' : 'The scan opened the site four times from one location: as a visitor who clicks nothing, with the Global Privacy Control signal on, as a visitor who clicks “reject all”, and on the privacy policy page. It checked accessibility on the home page and up to three more pages with two engines (axe-core and IBM Equal Access), moved through the home page with the Tab key, opened linked sign-in, sign-up, cart and account pages without submitting anything, and opened the cookie banner’s settings without accepting. Many sites show different banners and trackers depending on where the visitor is, so results apply to visitors where the scan ran.'}</p>
 ${sections}`;
   return page(`Findings for ${esc(host)}, ${date}`, body, disclaimer);
 }
