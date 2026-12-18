@@ -108,8 +108,11 @@ export async function scanProject(dir, regions = DEFAULT_REGIONS, onStep = () =>
   const evidence = BINARY_EXT.test(dir) && statSync(dir, { throwIfNoEntry: false })?.isFile() ? collectBinary(dir) : await collectProject(dir);
   onStep(1);
   // bin- checks read only what a built app contains, so a source scan skips them.
-  const results = runChecks(evidence.binary ? appChecks : appChecks.filter((c) => !c.id.startsWith('bin-')), evidence, regions, null);
-  return { kind: 'app', url: null, name: evidence.appName, framework: evidence.framework, blocked: false, scannedAt: new Date().toISOString(), regions, counts: countOf(results), stores: isMobile(evidence.framework) ? storeReadiness(results) : [], results };
+  const all = runChecks(evidence.binary ? appChecks : appChecks.filter((c) => !c.id.startsWith('bin-')), evidence, regions, null);
+  // On a built app, checks that need source code are counted once instead of listed one by one.
+  const results = all.filter((r) => !r.notRun);
+  const notRun = all.filter((r) => r.notRun).map(({ id, title, detail }) => ({ id, title, detail }));
+  return { kind: 'app', url: null, name: evidence.appName, framework: evidence.framework, builtApp: !!evidence.binary, notRun, blocked: false, scannedAt: new Date().toISOString(), regions, counts: countOf(results), stores: isMobile(evidence.framework) ? storeReadiness(results) : [], results };
 }
 
 // A web project's code and its live site in one report. Each finding says where it was found.

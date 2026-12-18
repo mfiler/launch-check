@@ -24,7 +24,8 @@ try {
     'lib/arm64-v8a/libold.so': elf([0x1000]),
   }));
   const apk = await scanProject(apkFile, REGIONS);
-  const by = (r, id) => r.results.find((x) => x.id === id);
+  // Checks that need source code are listed once in notRun, with the reason, not among the results.
+  const by = (r, id) => r.results.find((x) => x.id === id) ?? ((n) => n && { status: 'manual', ...n })((r.notRun ?? []).find((x) => x.id === id));
   expect('APK: name comes from the manifest package', apk.name === 'com.shop.app', apk.name);
   for (const [id, want] of Object.entries({ 'android-target-sdk': 'fail', 'android-permissions': 'warn', 'bin-android-debuggable': 'fail', 'bin-android-16kb-pages': 'fail', 'bin-tracking-sdk-permission': 'warn' })) {
     expect(`APK: ${id} is ${want}`, by(apk, id)?.status === want, `${by(apk, id)?.status}: ${by(apk, id)?.detail}`);

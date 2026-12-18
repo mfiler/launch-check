@@ -74,7 +74,7 @@ export function runOnBuiltApp(check, evidence, regions) {
   });
   let outcome, error;
   try { outcome = check.run(view, regions); } catch (e) { error = e; }
-  if (missing) return { status: 'manual', detail: missing, fix: 'Scan the app\'s source folder for this check, or check this item by hand.' };
+  if (missing) return { status: 'manual', notRun: true, detail: missing, fix: 'Scan the app\'s source folder for this check, or check this item by hand.' };
   if (error) throw error;
   return outcome;
 }

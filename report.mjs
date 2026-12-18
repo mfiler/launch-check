@@ -156,7 +156,7 @@ ${summary}
 ${hasStores && report.stores?.length ? storesSection(report.stores) : ''}
 ${changesSection(report)}
 <h2>How this scan worked</h2>
-<p class="where">${isApp ? CODE_HOW : isCombined ? `${CODE_HOW} ${SITE_HOW} Each finding says whether it came from the code or the live site.` : SITE_HOW}</p>
+<p class="where">${isApp && report.builtApp ? `The scan read the built app file, the same file the stores review. It did not run the app. ${report.notRun?.length ? `${report.notRun.length} checks need the source code and were not run on the built file; scan the source folder to cover them.` : ''}` : isApp ? CODE_HOW : isCombined ? `${CODE_HOW} ${SITE_HOW} Each finding says whether it came from the code or the live site.` : SITE_HOW}</p>
 ${sections}`;
   return page(`Findings for ${esc(host)}, ${date}`, body, disclaimer);
 }
