@@ -1,0 +1,33 @@
+{
+  "name": "privacy-scanner",
+  "version": "0.1.0",
+  "description": "Scan a website or app project for privacy, cookie consent, accessibility, legal page and app store problems across the US, California, UK and EU. Not legal advice.",
+  "type": "module",
+  "main": "engine.mjs",
+  "scripts": {
+    "start": "node server.mjs",
+    "scan": "node scan.mjs",
+    "test": "node test/run.mjs && node test/wording.mjs && node test/workspace.mjs"
+  },
+  "keywords": [
+    "privacy",
+    "gdpr",
+    "ccpa",
+    "cookie-consent",
+    "accessibility",
+    "wcag",
+    "ada",
+    "app-store",
+    "google-play",
+    "compliance"
+  ],
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@duckduckgo/autoconsent": "^19.3.0",
+    "axe-core": "^4.14.1",
+    "playwright-core": "^1.66.1"
+  }
+}

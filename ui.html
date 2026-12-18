@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy and store-review scanner</title>
+<style>
+:root { --ink: #1d2433; --muted: #5b6475; --line: #e3e6ec; --bg: #f7f8fa; --accent: #1849a9; --bad: #b42318; --bad-bg: #fef3f2; --good: #067647; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 900px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; }
+h2 { font-size: 22px; margin: 40px 0 4px; }
+h3 { font-size: 19px; margin: 0; }
+.lead { color: var(--muted); margin: 0 0 12px; }
+nav ul { list-style: none; display: flex; gap: 20px; padding: 0; margin: 0 0 8px; }
+a { color: var(--accent); }
+[role=tablist] { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+[role=tab] { font: inherit; background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 16px; cursor: pointer; color: var(--muted); }
+[role=tab][aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+:focus-visible { outline: 3px solid #84adff; outline-offset: 2px; }
+.panel { background: #fff; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; padding: 20px; }
+.box { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 20px; margin-top: 16px; }
+label { display: block; font-weight: 600; margin: 14px 0 6px; }
+.hint { color: var(--muted); font-size: 14px; font-weight: 400; margin: 4px 0 0; }
+input[type=url], input[type=text] { width: 100%; font: inherit; padding: 9px 12px; border: 1px solid #8a93a3; border-radius: 6px; }
+.row { display: flex; gap: 8px; align-items: center; }
+.row input { flex: 1; }
+.row button { margin-top: 0; }
+fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 16px 0 0; padding: 10px 16px 12px; }
+legend { font-weight: 600; padding: 0 4px; }
+.checks { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.checks label { font-weight: 400; margin: 0; display: flex; gap: 6px; align-items: center; }
+.or { color: var(--muted); text-align: center; margin: 16px 0 0; font-size: 14px; }
+button { font: inherit; border-radius: 6px; padding: 8px 14px; cursor: pointer; border: 1px solid #8a93a3; background: #fff; color: var(--ink); }
+button.primary { font-weight: 600; background: var(--accent); color: #fff; border-color: var(--accent); margin-top: 16px; }
+button.small { font-size: 14px; padding: 4px 10px; }
+button.danger { color: var(--bad); border-color: var(--bad); }
+button:disabled { opacity: .6; cursor: progress; }
+.status { margin: 12px 0 0; min-height: 24px; }
+.error { color: var(--bad); font-weight: 600; }
+.result { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 14px 18px; margin-top: 12px; }
+.result a { font-weight: 600; }
+.counts { color: var(--muted); font-size: 14px; }
+.client { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 20px; margin-top: 16px; }
+.client-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.client-head h3 { flex: 1; }
+table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
+th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+thead th { color: var(--muted); font-size: 13px; font-weight: 600; }
+tbody th { font-weight: 600; overflow-wrap: break-word; min-width: 9ch; }
+.kind { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
+.badge { display: inline-block; font-size: 13px; font-weight: 700; padding: 1px 8px; border-radius: 999px; color: var(--bad); background: var(--bad-bg); margin-top: 4px; }
+.links { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.fail { color: var(--bad); font-weight: 700; }
+.empty { color: var(--muted); margin: 12px 0 0; }
+.actions { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.logo-preview { max-height: 48px; max-width: 200px; display: block; margin-top: 8px; }
+.notice { margin-top: 40px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); padding-top: 14px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Privacy and store-review scanner</h1>
+<p class="lead">Scan websites, and the source code of iPhone and Android apps, for common privacy, accessibility, security and app-store problems. Everything runs on this computer.</p>
+<nav aria-label="On this page"><ul><li><a href="#h-clients">Your clients</a></li><li><a href="#h-quick">Quick scan</a></li><li><a href="#h-brand">Report branding</a></li></ul></nav>
+
+<section aria-labelledby="h-clients">
+<h2 id="h-clients">Your clients</h2>
+<p class="lead">Save each business you look after with its websites and apps. Scan them all with one button, and see what changed since last time.</p>
+<form id="form-client" class="box">
+  <label for="client-name">Add a client</label>
+  <div class="row"><input type="text" id="client-name" placeholder="Business name" autocomplete="off"><button type="submit">Add client</button></div>
+</form>
+<div id="clients-status" class="status" role="status" aria-live="polite"></div>
+<div id="clients"></div>
+</section>
+
+<section aria-labelledby="h-quick">
+<h2 id="h-quick">Quick scan</h2>
+<p class="lead">Scan one website or app once, without saving it to a client.</p>
+<fieldset>
+  <legend>Where do your users live?</legend>
+  <div class="checks" id="regions"></div>
+  <p class="hint">App scans always include App Store and Google Play rules.</p>
+</fieldset>
+
+<div role="tablist" aria-label="What to scan" style="margin-top:20px">
+  <button role="tab" id="tab-site" aria-controls="panel-site" aria-selected="true">Website</button>
+  <button role="tab" id="tab-app" aria-controls="panel-app" aria-selected="false" tabindex="-1">App</button>
+</div>
+
+<div class="panel" id="panel-site" role="tabpanel" aria-labelledby="tab-site">
+  <form id="form-site">
+    <label for="url">Website address</label>
+    <input type="url" id="url" required placeholder="https://www.example.com">
+    <p class="hint">The scan opens the site four times, as a new visitor, with the privacy opt-out signal on, after clicking “reject all”, and on the privacy policy. It takes about a minute.</p>
+    <button class="primary" type="submit">Scan website</button>
+  </form>
+</div>
+
+<div class="panel" id="panel-app" role="tabpanel" aria-labelledby="tab-app" hidden>
+  <form id="form-folder">
+    <label for="folder">Folder on this computer</label>
+    <input type="text" id="folder" placeholder="/Users/you/code/my-app">
+    <p class="hint">Best option. The scan can then tell which files git tracks, which matters for leaked secrets.</p>
+    <button class="primary" type="submit">Scan folder</button>
+  </form>
+  <p class="or">or</p>
+  <form id="form-upload">
+    <label for="upload">Upload the project folder</label>
+    <input type="file" id="upload" webkitdirectory multiple>
+    <p class="hint">Only code and settings files are sent. node_modules, builds and images are skipped. The uploaded copy is deleted when the scan ends.</p>
+    <button class="primary" type="submit">Upload and scan</button>
+  </form>
+</div>
+
+<div id="status" class="status" role="status" aria-live="polite"></div>
+<div id="results"></div>
+</section>
+
+<section aria-labelledby="h-brand">
+<h2 id="h-brand">Report branding</h2>
+<p class="lead">Your name and logo go at the top of every report, so you can send reports to clients as they are.</p>
+<form id="form-brand" class="box">
+  <label for="agency">Your business or agency name</label>
+  <input type="text" id="agency" autocomplete="organization">
+  <label for="logo">Logo <span class="hint">(PNG, JPG, SVG or WebP, under 300 KB)</span></label>
+  <input type="file" id="logo" accept="image/png,image/jpeg,image/svg+xml,image/webp">
+  <div id="logo-current"></div>
+  <button class="primary" type="submit">Save branding</button>
+</form>
+<div id="brand-status" class="status" role="status" aria-live="polite"></div>
+</section>
+
+<p class="notice">This tool is automated and is not legal advice. Passing every check does not protect a business from lawsuits. Have a qualified lawyer review anything that matters.</p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const DEFAULT = ['US', 'US-CA'];
+let REGIONS = {};
+let state = { clients: [], branding: {} };
+const polling = new Set();
+
+function say(el, text, isError) {
+  el.innerHTML = '';
+  if (isError) { const s = document.createElement('span'); s.className = 'error'; s.textContent = text; el.append(s); } else el.textContent = text;
+}
+
+async function api(method, url, body) {
+  const res = await fetch(url, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+
+const regionBoxes = (name, chosen, idPrefix) => Object.entries(REGIONS).map(([code, label]) =>
+  `<label><input type="checkbox" name="${name}" value="${code}" id="${idPrefix}-${code}" ${chosen.includes(code) ? 'checked' : ''}> ${esc(label)}</label>`).join('');
+
+// ---- Clients ----
+
+const countsText = (c) => `${c.fail} to fix, ${c.warn} to review, ${c.manual} to check by hand, ${c.pass} with no issue`;
+const when = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+function progressText(client) {
+  const job = client.job;
+  if (!job) return '';
+  const done = job.items.filter((i) => i.state === 'done' || i.state === 'error').length;
+  const now = job.items.find((i) => i.state === 'scanning');
+  if (!job.finished) return now ? `Scanning ${done + 1} of ${job.items.length}: ${now.label}. This can take a minute each.` : `Waiting for another scan to finish (${done} of ${job.items.length} done).`;
+  const failed = job.items.filter((i) => i.state === 'error');
+  const worse = job.items.reduce((n, i) => n + (i.worse ?? 0), 0);
+  return `Finished scanning ${job.items.length}.` + (worse ? ` ${job.items.filter((i) => i.worse).map((i) => i.label).join(', ')} got worse since the last scan.` : '') + (failed.length ? ` ${failed.length} could not be scanned: ${failed.map((i) => `${i.label} (${i.error})`).join('; ')}.` : '');
+}
+
+function targetRow(client, t) {
+  const l = t.latest;
+  const busy = client.job && !client.job.finished && client.job.items.some((i) => i.key === t.key && i.state !== 'done' && i.state !== 'error');
+  const result = !l ? 'Not scanned yet'
+    : l.blocked ? 'The site blocked the scanner'
+    : `<span class="${l.counts.fail ? 'fail' : ''}">${l.counts.fail} to fix</span>, ${l.counts.warn} to review, ${l.counts.manual} to check by hand`;
+  const name = esc(t.label);
+  return `<tr>
+  <th scope="row">${name}<span class="kind">${t.kind === 'website' ? 'Website' : 'App folder'}</span>${l?.worse ? `<span class="badge">Got worse since last scan</span>` : ''}</th>
+  <td>${l ? esc(when(l.scannedAt)) : '–'}${t.error ? `<span class="kind error">Last try failed: ${esc(t.error)}</span>` : ''}</td>
+  <td>${result}</td>
+  <td><div class="links">
+    ${l ? `<a href="${esc(l.reportUrl)}" target="_blank" rel="noopener">Report<span class="sr"> for ${name}</span></a>` : ''}
+    ${t.scanCount ? `<a href="${esc(t.historyUrl)}" target="_blank" rel="noopener">History (${t.scanCount})<span class="sr"> for ${name}</span></a>` : ''}
+    <button class="small" type="button" data-action="scan-one" data-key="${esc(t.key)}" id="scan-${client.id}-${esc(t.key)}" ${busy ? 'disabled' : ''}>Scan<span class="sr"> ${name}</span></button>
+    <button class="small danger" type="button" data-action="remove-target" data-key="${esc(t.key)}" data-label="${name}" id="rm-${client.id}-${esc(t.key)}">Remove<span class="sr"> ${name}</span></button>
+  </div></td>
+</tr>`;
+}
+
+function clientCard(c) {
+  const name = esc(c.name);
+  const running = c.job && !c.job.finished;
+  const scanned = c.targets.some((t) => t.latest);
+  return `<article class="client" data-client="${c.id}" aria-labelledby="h-${c.id}">
+  <div class="client-head">
+    <h3 id="h-${c.id}">${name}</h3>
+    <button class="small" type="button" data-action="rename" id="ren-${c.id}">Rename<span class="sr"> ${name}</span></button>
+    <button class="small danger" type="button" data-action="delete" id="del-${c.id}">Delete<span class="sr"> ${name}</span></button>
+  </div>
+  <form data-form="rename" hidden>
+    <label for="name-${c.id}">New name for ${name}</label>
+    <div class="row"><input type="text" id="name-${c.id}" value="${name}"><button type="submit">Save name</button><button type="button" data-action="cancel-rename">Cancel</button></div>
+  </form>
+  <fieldset>
+    <legend>Where do ${name}'s users live?</legend>
+    <div class="checks">${regionBoxes(`regions-${c.id}`, c.regions, `r-${c.id}`)}</div>
+  </fieldset>
+  ${c.targets.length ? `<table>
+    <caption class="sr">Websites and apps for ${name}</caption>
+    <thead><tr><th scope="col">Website or app</th><th scope="col">Last scan</th><th scope="col">Result</th><th scope="col">Actions</th></tr></thead>
+    <tbody>${c.targets.map((t) => targetRow(c, t)).join('')}</tbody>
+  </table>` : '<p class="empty">No websites or apps yet. Add one below.</p>'}
+  <form data-form="add-target">
+    <label for="target-${c.id}">Add a website address or app folder</label>
+    <div class="row"><input type="text" id="target-${c.id}" placeholder="www.example.com or /Users/you/code/my-app" aria-describedby="target-hint-${c.id}"><button type="submit">Add</button></div>
+    <p class="hint" id="target-hint-${c.id}">For an app, paste the full path of its project folder on this computer.</p>
+  </form>
+  <div class="actions">
+    <button class="primary" type="button" data-action="scan-all" id="all-${c.id}" ${running || !c.targets.length ? 'disabled' : ''}>Scan all (${c.targets.length})</button>
+    ${scanned ? `<a href="/clients/${c.id}/overview" target="_blank" rel="noopener">Open the overview report for ${name}</a>` : ''}
+  </div>
+  <p class="status" role="status" aria-live="polite" id="progress-${c.id}">${esc(progressText(c))}</p>
+</article>`;
+}
+
+// Re-render everything from the server's view, keeping focus, half-typed text and open rename forms.
+async function refresh() {
+  state = await api('GET', '/api/workspace');
+  const focused = document.activeElement?.id;
+  const typed = [...$('clients').querySelectorAll('input[type=text]')].filter((i) => i.value !== i.defaultValue).map((i) => [i.id, i.value]);
+  const renaming = [...$('clients').querySelectorAll('[data-form=rename]:not([hidden])')].map((f) => f.closest('[data-client]').dataset.client);
+  $('clients').innerHTML = state.clients.length ? state.clients.map(clientCard).join('') : '<p class="empty">No clients yet. Add the first one above.</p>';
+  for (const id of renaming) $('clients').querySelector(`[data-client="${id}"] [data-form=rename]`)?.removeAttribute('hidden');
+  for (const [id, value] of typed) if ($(id)) $(id).value = value;
+  if (focused && $(focused)) $(focused).focus();
+  for (const c of state.clients) if (c.job && !c.job.finished) poll(c.id, c.job.id);
+  renderBranding();
+}
+
+function poll(clientId, jobId) {
+  if (polling.has(jobId)) return;
+  polling.add(jobId);
+  const tick = async () => {
+    try {
+      const job = await api('GET', `/api/jobs/${jobId}`);
+      const client = state.clients.find((c) => c.id === clientId);
+      if (!client) return polling.delete(jobId);
+      const changed = JSON.stringify(client.job) !== JSON.stringify(job);
+      client.job = job;
+      const p = $(`progress-${clientId}`);
+      if (p && p.textContent !== progressText(client)) p.textContent = progressText(client);
+      if (job.finished) { polling.delete(jobId); await refresh(); return; }
+      // A target finished: show its new counts without waiting for the whole run.
+      if (changed && job.items.some((i) => i.state === 'done')) { polling.delete(jobId); await refresh(); return; }
+    } catch { /* the server restarted; stop polling */ polling.delete(jobId); return; }
+    setTimeout(tick, 1500);
+  };
+  setTimeout(tick, 1000);
+}
+
+const clientOf = (el) => state.clients.find((c) => c.id === el.closest('[data-client]')?.dataset.client);
+
+$('form-client').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const c = await api('POST', '/api/clients', { name: $('client-name').value });
+    $('client-name').value = '';
+    await refresh();
+    say($('clients-status'), `Added ${c.name}. Now add its websites and apps.`);
+    $(`target-${c.id}`)?.focus();
+  } catch (err) { say($('clients-status'), err.message, true); }
+});
+
+$('clients').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  const c = clientOf(btn);
+  const card = btn.closest('[data-client]');
+  const status = $(`progress-${c.id}`);
+  try {
+    switch (btn.dataset.action) {
+      case 'rename': card.querySelector('[data-form=rename]').hidden = false; $(`name-${c.id}`).select(); break;
+      case 'cancel-rename': card.querySelector('[data-form=rename]').hidden = true; $(`ren-${c.id}`).focus(); break;
+      case 'delete':
+        if (!confirm(`Delete ${c.name}, its list of websites and apps, and all its past scans? This cannot be undone.`)) return;
+        await api('DELETE', `/api/clients/${c.id}`);
+        await refresh();
+        say($('clients-status'), `Deleted ${c.name}.`);
+        $('client-name').focus();
+        break;
+      case 'remove-target':
+        if (!confirm(`Remove ${btn.dataset.label} from ${c.name}? Its past scans are kept and come back if you add it again.`)) return;
+        await api('DELETE', `/api/clients/${c.id}/targets/${btn.dataset.key}`);
+        await refresh();
+        say(status, `Removed ${btn.dataset.label}.`);
+        $(`target-${c.id}`).focus();
+        break;
+      case 'scan-all':
+      case 'scan-one': {
+        const job = await api('POST', `/api/clients/${c.id}/scan`, btn.dataset.key ? { key: btn.dataset.key } : {});
+        await refresh();
+        poll(c.id, job.id);
+        break;
+      }
+    }
+  } catch (err) { say(status, err.message, true); }
+});
+
+$('clients').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const c = clientOf(form);
+  const status = $(`progress-${c.id}`);
+  try {
+    if (form.dataset.form === 'rename') {
+      await api('PATCH', `/api/clients/${c.id}`, { name: $(`name-${c.id}`).value });
+      form.hidden = true;
+      await refresh();
+      $(`ren-${c.id}`).focus();
+      say($(`progress-${c.id}`), 'Name saved.');
+    } else {
+      const t = await api('POST', `/api/clients/${c.id}/targets`, { value: $(`target-${c.id}`).value });
+      $(`target-${c.id}`).value = '';
+      await refresh();
+      $(`target-${c.id}`).focus();
+      say($(`progress-${c.id}`), `Added ${t.kind === 'website' ? t.value : 'the app folder'}. Press "Scan all" or its Scan button when ready.`);
+    }
+  } catch (err) { say(status, err.message, true); }
+});
+
+$('clients').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && e.target.closest('[data-form=rename]')) e.target.closest('[data-form=rename]').querySelector('[data-action=cancel-rename]').click();
+});
+
+$('clients').addEventListener('change', async (e) => {
+  if (!e.target.name?.startsWith('regions-')) return;
+  const c = clientOf(e.target);
+  const chosen = [...document.querySelectorAll(`input[name="${e.target.name}"]:checked`)].map((i) => i.value);
+  try {
+    await api('PATCH', `/api/clients/${c.id}`, { regions: chosen });
+    c.regions = chosen;
+    say($(`progress-${c.id}`), 'Regions saved. They apply from the next scan.');
+  } catch (err) { e.target.checked = !e.target.checked; say($(`progress-${c.id}`), err.message, true); }
+});
+
+// ---- Branding ----
+
+function renderBranding() {
+  if (document.activeElement !== $('agency')) $('agency').value = state.branding.agency ?? '';
+  $('logo-current').innerHTML = state.branding.logoDataUri
+    ? `<img class="logo-preview" src="${esc(state.branding.logoDataUri)}" alt="Your current logo"><button class="small" type="button" id="logo-remove" style="margin-top:8px">Remove logo</button>`
+    : '<p class="hint">No logo yet.</p>';
+}
+
+const readAsDataUrl = (file) => new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => fail(r.error); r.readAsDataURL(file); });
+
+$('form-brand').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const file = $('logo').files[0];
+  try {
+    if (file && file.size > 300_000) throw new Error('The logo must be smaller than 300 KB.');
+    state.branding = await api('PUT', '/api/branding', { agency: $('agency').value, ...(file ? { logoDataUri: await readAsDataUrl(file) } : {}) });
+    $('logo').value = '';
+    renderBranding();
+    say($('brand-status'), 'Branding saved. Reports opened from now on use it.');
+  } catch (err) { say($('brand-status'), err.message, true); }
+});
+
+$('logo-current').addEventListener('click', async (e) => {
+  if (e.target.id !== 'logo-remove') return;
+  try {
+    state.branding = await api('PUT', '/api/branding', { logoDataUri: null });
+    renderBranding();
+    say($('brand-status'), 'Logo removed.');
+    $('logo').focus();
+  } catch (err) { say($('brand-status'), err.message, true); }
+});
+
+// ---- Quick scan ----
+
+const chosenRegions = () => [...document.querySelectorAll('input[name=region]:checked')].map((i) => i.value);
+
+const tabs = [$('tab-site'), $('tab-app')];
+function select(tab) {
+  for (const t of tabs) {
+    const on = t === tab;
+    t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1;
+    $(t.getAttribute('aria-controls')).hidden = !on;
+  }
+  tab.focus();
+}
+tabs.forEach((t, i) => {
+  t.addEventListener('click', () => select(t));
+  t.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') select(tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]);
+  });
+});
+
+async function run(endpoint, body, label) {
+  const buttons = document.querySelectorAll('#h-quick ~ * button.primary');
+  if (!chosenRegions().length) { say($('status'), 'Choose at least one region.', true); return; }
+  buttons.forEach((b) => (b.disabled = true));
+  $('status').textContent = `${label}… this can take a minute.`;
+  try {
+    const data = await api('POST', endpoint, { ...body, regions: chosenRegions() });
+    $('status').textContent = `Finished scanning ${data.name}.`;
+    const c = data.counts;
+    const div = document.createElement('div');
+    div.className = 'result';
+    div.innerHTML = `<a href="${data.reportUrl}" target="_blank" rel="noopener"></a><div class="counts">${countsText(c)} · <a href="${data.jsonUrl}">JSON</a></div>`;
+    div.querySelector('a').textContent = `Open the report for ${data.name}`;
+    $('results').prepend(div);
+  } catch (e) {
+    say($('status'), `Scan failed: ${e.message}`, true);
+  } finally {
+    buttons.forEach((b) => (b.disabled = false));
+  }
+}
+
+$('form-site').addEventListener('submit', (e) => { e.preventDefault(); run('/api/scan-website', { url: $('url').value }, `Scanning ${$('url').value}`); });
+$('form-folder').addEventListener('submit', (e) => { e.preventDefault(); run('/api/scan-folder', { path: $('folder').value.trim() }, 'Scanning the folder'); });
+
+const SKIP = /(^|\/)(node_modules|\.git|Pods|build|dist|web-build|\.expo|\.next|\.gradle|DerivedData|coverage|vendor)\//;
+const TEXT = /\.(js|jsx|ts|tsx|mjs|cjs|json|swift|m|mm|h|kt|kts|java|dart|gradle|xml|plist|xcprivacy|sql|rules|html|md|yml|yaml|toml|env|properties|txt)$|(^|\/)\.env[^/]*$/i;
+$('form-upload').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const picked = [...$('upload').files];
+  if (!picked.length) { say($('status'), 'Choose a folder first.', true); return; }
+  // Drop the top folder name so paths start at the project root, then keep only code and settings files.
+  const wanted = picked.map((f) => ({ f, path: f.webkitRelativePath.split('/').slice(1).join('/') }))
+    .filter(({ f, path }) => !SKIP.test(path) && TEXT.test(path) && f.size < 1_000_000);
+  $('status').textContent = `Reading ${wanted.length} of ${picked.length} files…`;
+  const toBase64 = async (f) => { const bytes = new Uint8Array(await f.arrayBuffer()); let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
+  const files = await Promise.all(wanted.map(async ({ f, path }) => ({ path, content: await toBase64(f) })));
+  run('/api/scan-upload', { files }, `Uploading ${files.length} files and scanning`);
+});
+
+fetch('/api/regions').then((r) => r.json()).then((regions) => {
+  REGIONS = regions;
+  $('regions').innerHTML = regionBoxes('region', DEFAULT, 'q');
+  refresh();
+});
+</script>
+</body>
+</html>

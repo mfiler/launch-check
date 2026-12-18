@@ -1,0 +1,4 @@
+# Example list of websites, one per line. Lines starting with # are skipped.
+https://www.example.com
+https://www.example.org
+https://no-such-site.invalid

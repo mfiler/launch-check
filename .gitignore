@@ -1,0 +1,11 @@
+.DS_Store
+.claude/
+node_modules/
+.cache/
+data/
+web-reports/
+uploads/
+reports/
+history/
+# Private planning notes, not part of the public tool
+PLAN.md
