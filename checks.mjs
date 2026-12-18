@@ -243,7 +243,8 @@ export const checks = [
     ],
     run: (ev) => {
       const adHosts = (reqs) => trackerHosts(reqs, AD_HOSTS);
-      const before = adHosts(ev.requests);
+      // Only the home page is visited twice, so compare like with like.
+      const before = adHosts(ev.requests.filter((r) => !r.page));
       if (ev.gpcLoaded === false) return { status: 'manual', detail: 'The second visit, with the Global Privacy Control signal on, failed to load, so this was not tested.', fix: 'Rescan, or open the site in a browser that sends the signal (Brave, DuckDuckGo, or Firefox with it turned on) and watch for ad requests.' };
       const after = adHosts(ev.gpcRequests);
       if (!before.length) return { status: 'pass', detail: 'No known ad pixel loads, so there is nothing for the signal to turn off.' };

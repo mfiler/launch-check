@@ -5,11 +5,13 @@
 // Many sites: node scan.mjs --sites sites.txt [--out reports] [--regions ...]
 // Weekly re-scans: node scan.mjs --sites sites.txt --history history
 //   writes history/<date_time>/ and lists what changed since the newest earlier folder.
+// From another region: --proxy http://user:pass@host:port, or --from UK|EU|CA to use the proxy in
+//   LAUNCH_CHECK_PROXY_UK, _EU or _CA. Only the browser visits go through the proxy.
 // Client report options: --html report.html (one site), --agency "Agency name", --logo logo.png
 //   sites.txt has one URL per line. Blank lines and lines starting with # are skipped.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DISCLAIMER, parseRegions, regionName, scanCombined, scanProject, scanWebsite } from './engine.mjs';
+import { DISCLAIMER, parseRegions, proxyFor, regionName, scanCombined, scanProject, scanWebsite } from './engine.mjs';
 import { describe, diffReports, isBad, loadPrevious, previousRunDir, runFolderName } from './changes.mjs';
 import { loadBranding, renderIndex, renderSiteReport, ruleList } from './report.mjs';
 
@@ -20,14 +22,20 @@ const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 
 const regions = parseRegions(flag('--regions'));
 const wanted = regions.join(',');
 const branding = loadBranding({ agency: flag('--agency'), logo: flag('--logo') });
-const scanOne = (url) => scanWebsite(url, regions);
+const from = flag('--from');
+let proxy = flag('--proxy');
+try { if (from && !proxy) proxy = proxyFor(from); } catch (e) { console.error(e.message); process.exit(2); }
+const scanOne = (url) => scanWebsite(url, regions, undefined, { proxy, from: from?.toUpperCase() });
+const originNote = (report) => report.origin && report.origin !== 'direct'
+  ? ` Scanned through the proxy ${report.origin}${report.from ? ` (${report.from})` : ''}, so results show what visitors there see. File, certificate and email-record checks ran from this computer.`
+  : " Scanned from this computer's network. Many sites change cookies and banners by visitor location, so results are valid only for visitors where this computer is.";
 
 const toJson = (report) => JSON.stringify({ disclaimer: DISCLAIMER, ...report }, null, 2);
 
 function printReport(report) {
   console.log(`\nScan: ${report.url ?? report.name}  (${report.scannedAt.slice(0, 10)})`);
   console.log(DISCLAIMER);
-  console.log(`Regions: ${regions.map(regionName).join(', ')}.${report.kind === 'website' ? " Scanned from this computer's network. Many sites change cookies and banners by visitor location, so results are valid only for visitors where this computer is." : ''}\n`);
+  console.log(`Regions: ${regions.map(regionName).join(', ')}.${report.kind === 'website' ? originNote(report) : ''}\n`);
   const { fail, warn, manual, pass } = report.counts;
   console.log(`Summary: ${fail} to fix, ${warn} to review, ${manual} to check by hand, ${pass} with no issue found\n`);
   for (const s of report.stores ?? []) console.log(`${s.store}: ${s.total} known rejection reasons checked. ${s.noIssue} with no issue, ${s.problems} to fix or review, ${s.needPerson} need a person. This is a count, not a chance of approval.`);

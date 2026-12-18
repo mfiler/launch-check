@@ -140,6 +140,7 @@ ${groups}
   ${isApp ? `<dt>App</dt><dd>${project}</dd>` : isCombined ? `<dt>Code</dt><dd>${project}</dd><dt>Website</dt><dd>${site}</dd>` : `<dt>Website</dt><dd>${site}</dd>`}
   <dt>Scanned</dt><dd>${date}</dd>
   <dt>Rules for</dt><dd>${esc(regionList(report.regions))}${hasStores ? ', App Store, Google Play' : ''}</dd>
+  ${!isApp && report.origin ? `<dt>Scanned from</dt><dd>${report.origin === 'direct' ? 'This computer’s network' : `Proxy ${esc(report.origin)}${report.from ? ` (${esc(report.from)})` : ''}`}</dd>` : ''}
   ${!isApp && report.platform ? `<dt>Runs on</dt><dd>${esc(report.platform)}</dd>` : ''}
 </dl>`;
   const CODE_HOW = 'The scan read the source code and settings. It did not run the code, so anything decided at run time, such as what a server sends, needs a person to confirm.';

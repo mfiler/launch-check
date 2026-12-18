@@ -184,7 +184,7 @@ function startJob(ctx, clientId, targets) {
         await queued(ctx, item, t.kind, async (step, signal) => {
           const client = ctx.workspace.read().clients.find((c) => c.id === clientId);
           if (!client?.targets.some((x) => x.key === t.key)) throw new Error('Removed before its turn.');
-          const report = t.kind === 'website' ? await scanWebsite(t.value, client.regions, step, signal) : await scanProject(t.value, client.regions, step);
+          const report = t.kind === 'website' ? await scanWebsite(t.value, client.regions, step, { signal }) : await scanProject(t.value, client.regions, step);
           const saved = ctx.workspace.recordScan(clientId, t.key, report);
           lastErrors.delete(`${clientId}/${t.key}`);
           Object.assign(item, { state: 'done', counts: saved.counts, blocked: saved.blocked, worse: saved.changes.filter(isBad).length });
@@ -276,7 +276,7 @@ const routes = [
     if (!/^https?:$/.test(parsed.protocol)) return send(res, 400, { error: 'Only http and https addresses can be scanned.' });
     const chosen = parseRegions(regions?.join(','));
     if (HOSTED) { await checkTarget(parsed.href); countScans(req, ctx, 1); }
-    const report = await quickScan(ctx, progressId, parsed.hostname, 'website', (step, signal) => scanWebsite(parsed.href, chosen, step, signal));
+    const report = await quickScan(ctx, progressId, parsed.hostname, 'website', (step, signal) => scanWebsite(parsed.href, chosen, step, { signal }));
     send(res, 200, saveReport(ctx, report));
   }],
   ['POST', '/api/scan-folder', async (req, res, ctx) => {
