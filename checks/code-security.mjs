@@ -5,6 +5,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { list } from '../app-checks.mjs';
+import { callable, selectable } from '../schema.mjs';
 
 // ---------------------------------------------------------------- rules
 
@@ -141,78 +142,14 @@ const usesAI = (ev) => aiFiles(ev).length > 0 || ev.providers.includes('OpenAI')
 
 // ---------------------------------------------------------------- SQL helpers (Supabase / Postgres)
 
-const sqlFiles = (ev) => ev.files.filter((f) => /\.sql$/i.test(f) && !/(^|\/)seed[^/]*\.sql$/i.test(f) && (/(^|\/)supabase\//.test(f) || ev.providers.includes('Supabase'))).sort();
+// The schema model from collect-project.mjs (schema.mjs): statements, tables, policies and functions in migration order.
+const sqlFiles = (ev) => ev.schema?.sqlFiles ?? [];
 const sqlName = (raw) => raw.replace(/"/g, '').toLowerCase();
 const inPublic = (n) => !n.includes('.') || n.startsWith('public.');
 const bare = (n) => n.replace(/^public\./, '');
-// All statements across the SQL files, in order, with dollar-quoted bodies kept in `full` and blanked in `text`.
-function sqlStatements(ev) {
-  return cached(ev, 'sql', () => {
-    const out = [];
-    for (const f of sqlFiles(ev)) {
-      const raw = ev.read(f);
-      const clean = raw.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/--[^\n]*/g, (m) => ' '.repeat(m.length));
-      const bodies = [];
-      const masked = clean.replace(/\$(\w*)\$[\s\S]*?\$\1\$/g, (m) => { bodies.push(m); return `$$${bodies.length - 1}$$`.padEnd(m.length, ' ').replace(/[^\n ]/g, (ch, i) => ch); });
-      let start = 0;
-      for (let i = 0; i <= masked.length; i++) {
-        if (i === masked.length || masked[i] === ';') {
-          const text = masked.slice(start, i).trim();
-          if (text) {
-            const full = text.replace(/\$\$(\d+)\$\$/g, (_, n) => bodies[n] ?? '');
-            out.push({ file: f, line: lineOf(raw, start + (masked.slice(start, i).length - masked.slice(start, i).trimStart().length)), text: text.replace(/\s+/g, ' '), full });
-          }
-          start = i + 1;
-        }
-      }
-    }
-    return out;
-  });
-}
-// Tables with columns and row level security state, from create/alter statements in order.
-function sqlTables(ev) {
-  return cached(ev, 'tables', () => {
-    const tables = new Map();
-    for (const s of sqlStatements(ev)) {
-      let m = s.text.match(/^create\s+(?:(?:global|local)\s+)?(?:(?:temp|temporary|unlogged)\s+)?table\s+(?:if\s+not\s+exists\s+)?([\w."]+)\s*\(/i);
-      if (m) {
-        const n = sqlName(m[1]);
-        const body = balanced(s.text, s.text.indexOf('(', m[0].length - 1));
-        const cols = body.split(/,(?![^(]*\))/).map((c) => c.trim().split(/\s+/)[0]?.replace(/"/g, '').toLowerCase()).filter((c) => c && !/^(constraint|primary|unique|foreign|check|exclude)$/.test(c));
-        tables.set(bare(n), { name: bare(n), schema: inPublic(n) ? 'public' : n.split('.')[0], cols, rls: tables.get(bare(n))?.rls ?? false, file: s.file, line: s.line });
-        continue;
-      }
-      m = s.text.match(/^alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([\w."]+)\s+(enable|disable)\s+row\s+level\s+security/i);
-      if (m && tables.has(bare(sqlName(m[1])))) tables.get(bare(sqlName(m[1]))).rls = m[2].toLowerCase() === 'enable';
-      m = s.text.match(/^alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([\w."]+)\s+add\s+(?:column\s+)?(?:if\s+not\s+exists\s+)?"?(\w+)/i);
-      if (m && tables.has(bare(sqlName(m[1])))) tables.get(bare(sqlName(m[1]))).cols.push(m[2].toLowerCase());
-      m = s.text.match(/^drop\s+table\s+(?:if\s+exists\s+)?([\w."]+)/i);
-      if (m) tables.delete(bare(sqlName(m[1])));
-    }
-    return tables;
-  });
-}
-function sqlPolicies(ev) {
-  return cached(ev, 'policies', () => {
-    const pol = new Map();
-    for (const s of sqlStatements(ev)) {
-      const m = s.text.match(/^create\s+policy\s+("[^"]+"|\w+)\s+on\s+([\w."]+)(.*)$/i);
-      if (m) {
-        const rest = m[3];
-        const cmd = (rest.match(/\bfor\s+(all|select|insert|update|delete)\b/i)?.[1] ?? 'all').toLowerCase();
-        const roles = (rest.match(/\bto\s+([\w\s,"]+?)(?=\s+using|\s+with\s+check|$)/i)?.[1] ?? 'public').toLowerCase().replace(/"/g, '');
-        const using = (() => { const i = rest.search(/\busing\s*\(/i); return i < 0 ? null : balanced(rest, rest.indexOf('(', i)).trim(); })();
-        const check = (() => { const i = rest.search(/\bwith\s+check\s*\(/i); return i < 0 ? null : balanced(rest, rest.indexOf('(', i)).trim(); })();
-        const table = sqlName(m[2]);
-        pol.set(`${table}|${m[1]}`, { name: m[1].replace(/"/g, ''), table, cmd, roles, using, check, file: s.file, line: s.line });
-        continue;
-      }
-      const d = s.text.match(/^drop\s+policy\s+(?:if\s+exists\s+)?("[^"]+"|\w+)\s+on\s+([\w."]+)/i);
-      if (d) pol.delete(`${sqlName(d[2])}|${d[1]}`);
-    }
-    return [...pol.values()];
-  });
-}
+const sqlStatements = (ev) => ev.schema?.statements ?? [];
+const sqlTables = (ev) => ev.schema?.tables ?? new Map();
+const sqlPolicies = (ev) => ev.schema?.policies ?? [];
 const loc = (x) => `${x.file}:${x.line}`;
 
 // ---------------------------------------------------------------- Firebase rules helpers
@@ -334,6 +271,41 @@ export const checks = [
     },
   },
   {
+    id: 'code-supabase-anon-pii',
+    area: 'Security',
+    title: 'Signed-out visitors cannot read email addresses, phone numbers, home addresses or birth dates',
+    fix: 'Move contact and identity columns to a separate table that only the owner can read, or stop anon reading them: "revoke select on <table> from anon; grant select (<public columns>) on <table> to anon;".',
+    rules: sec('A01:2025 Broken Access Control; API3:2023 Broken Object Property Level Authorization', 'Art. 5(1)(f), 32'),
+    run: (ev) => {
+      const PII = /^(e_?mail|email_address|contact_email|phone|phone_number|mobile|mobile_number|telephone|address|street\d?|street_address|address_line_?\d|home_address|postcode|postal_code|zip|zip_code|dob|date_of_birth|birth_?date|birthday|ssn|social_security_number|tax_id|national_id|passport_number|ip_address)$/;
+      // A condition anon can satisfy: one that never asks who the caller is and calls no function that might.
+      const anonCan = (cond) => cond == null || (!/auth\.(uid|jwt|role|email)\s*\(|current_user|session_user|current_setting|'authenticated'/i.test(cond) && !/\b(?!(?:coalesce|lower|upper|now|nullif|greatest|least|length|char_length|trim|in|and|or|not|is|any|array)\b)\w+\s*\(/i.test(cond.replace(/'[^']*'/g, "''")));
+      const isTrue = (x) => x != null && /^\(*\s*(true|1\s*=\s*1)\s*\)*$/i.test(x);
+      const tables = sqlTables(ev);
+      const found = [];
+      let piiTables = 0;
+      for (const t of tables.values()) {
+        const pii = t.cols.filter((c) => PII.test(c));
+        if (t.schema !== 'public' || !t.rls || !pii.length) continue;
+        piiTables++;
+        const cols = selectable(t, 'anon');
+        const readable = cols === 'all' ? pii : cols ? pii.filter((c) => cols.has(c)) : [];
+        if (!readable.length) continue;
+        for (const p of sqlPolicies(ev).filter((x) => bare(x.table) === t.name && ['select', 'all'].includes(x.cmd) && x.permissive && x.roleList.some((r) => r === 'anon' || r === 'public'))) {
+          if (isTrue(p.using) || !anonCan(p.using)) continue; // "using (true)" is reported by code-supabase-open-policies
+          found.push(`${t.name}.${list(readable, 4)}: policy "${p.name}" at ${p.file}:${p.line} lets signed-out visitors read rows where ${p.using ?? 'any condition holds'}`);
+        }
+      }
+      if (!found.length) return pass(piiTables ? `${piiTables} table(s) with contact or identity columns were read. No policy lets a signed-out visitor read those columns, or anon lacks select on them.` : 'No table with row level security has email, phone, address or birth date columns.');
+      return {
+        status: 'warn',
+        detail: `${found.length} polic${found.length === 1 ? 'y lets' : 'ies let'} anyone with the app's public key, without signing in, read contact or identity columns from every row the condition matches. A script can download them all.`,
+        fix: `Move ${list([...new Set(found.map((x) => x.split(':')[0]))], 3)} into an owner-only table, or run "revoke select on ${found[0].split('.')[0]} from anon;" and grant anon only the public columns.`,
+        evidence: found,
+      };
+    },
+  },
+  {
     id: 'code-supabase-views',
     area: 'Security',
     title: 'Supabase views respect row level security (security_invoker)',
@@ -382,27 +354,24 @@ export const checks = [
     fix: 'For each SECURITY DEFINER function in the public schema, add "set search_path = \'\'", check auth.uid() inside it, and run "revoke execute on function <name> from public, anon;" unless anonymous users must call it.',
     rules: sec('A01:2025 Broken Access Control'),
     run: (ev) => {
-      const stmts = sqlStatements(ev);
-      const fns = [];
-      const revoked = new Set();
-      for (const s of stmts) {
-        const m = s.text.match(/^create\s+(?:or\s+replace\s+)?function\s+([\w."]+)\s*\(/i);
-        if (m && /security\s+definer/i.test(s.text) && !/returns\s+(trigger|event_trigger)\b/i.test(s.text) && inPublic(sqlName(m[1]))) {
-          fns.push({ name: bare(sqlName(m[1])), file: s.file, line: s.line, path: /set\s+search_path/i.test(s.text), checks: /auth\.uid\(\)|auth\.jwt\(\)|auth\.role\(\)|current_user|raise\s+exception/i.test(s.full) });
-        }
-        const r = s.text.match(/^revoke\s+(?:all|execute)(?:\s+privileges)?\s+on\s+function\s+([\w."]+)[\s\S]*?\bfrom\s+([\w\s,]+)/i);
-        if (r && /anon|public/i.test(r[2])) revoked.add(bare(sqlName(r[1])));
-        const ra = s.text.match(/^alter\s+default\s+privileges[\s\S]*revoke\s+execute\s+on\s+functions\s+from\s+([\w\s,]+)/i);
-        if (ra && /anon|public/i.test(ra[1])) revoked.add('*');
-      }
+      const fns = [...(ev.schema?.functions?.values() ?? [])].filter((f) => f.definer && !f.trigger && f.schema === 'public');
       if (!fns.length) return pass(sqlFiles(ev).length ? 'No SECURITY DEFINER functions in the public schema, other than trigger functions, which cannot be called through the API.' : 'No Supabase SQL files found, so database functions do not apply.');
-      const bad = fns.filter((f) => !revoked.has(f.name) && !revoked.has('*') && (!f.path || !f.checks));
-      if (!bad.length) return pass(`${fns.length} SECURITY DEFINER function(s) found. Each sets search_path and checks the caller, or is closed to anon.`);
+      const bad = fns.filter((f) => callable(f, 'anon') && (!f.searchPath || !f.callerCheck));
+      const closed = fns.filter((f) => !callable(f, 'anon'));
+      if (!bad.length) return pass(`${fns.length} SECURITY DEFINER function(s) found. ${closed.length ? `${closed.length} have execute revoked from both anon and PUBLIC; the rest set` : 'Each sets'} search_path and check the caller.`);
+      // Why anon can still call it: an explicit grant, a revoke that missed one of the two roles, or Supabase's default grant.
+      const why = (f) => {
+        const g = [...f.grants].reverse().find((x) => x.op === 'grant' && x.roles.some((r) => r === 'anon' || r === 'public'));
+        if (g) return `granted to ${g.roles.filter((r) => r === 'anon' || r === 'public').join(' and ')} at ${g.file}:${g.line}`;
+        const r = [...f.grants].reverse().find((x) => x.op === 'revoke');
+        if (r) return f.execute.has('anon') ? `revoked from ${r.roles.join(', ')} at ${r.file}:${r.line}, but not from anon, which Supabase grants directly` : `revoked from anon at ${r.file}:${r.line}, but not from PUBLIC, which every role belongs to`;
+        return 'never revoked, so the default grant to anon applies';
+      };
       return {
         status: 'warn',
-        detail: `${bad.length} SECURITY DEFINER function(s) run with the owner's rights and anyone with the public key can call them through /rest/v1/rpc, because Supabase grants execute to anon by default.`,
+        detail: `${bad.length} SECURITY DEFINER function(s) run with the owner's rights and anyone with the public key can call them through /rest/v1/rpc. Supabase grants execute to anon by default, and Postgres grants it to PUBLIC, so closing one needs a revoke from both.`,
         fix: `For ${list(bad.map((f) => f.name))}: add "set search_path = ''", check auth.uid() inside the function, and run "revoke execute on function ${bad[0].name} from public, anon;" if signed-out users never call it.`,
-        evidence: bad.map((f) => `${f.name} at ${f.file}:${f.line}: ${[!f.path && 'no fixed search_path', !f.checks && 'no caller check inside'].filter(Boolean).join(', ')}`),
+        evidence: bad.map((f) => `${f.name} at ${f.file}:${f.line}: ${[!f.searchPath && 'no fixed search_path', !f.callerCheck && 'no caller check inside'].filter(Boolean).join(', ')}; ${why(f)}`),
       };
     },
   },
@@ -912,7 +881,7 @@ export const checks = [
         }
       }
       if (!found.length) return pass('No route writes a whole request body to the database.');
-      const risky = [...sqlTables(ev).values()].filter((t) => t.cols.some((c) => /^(role|is_admin|admin|plan|tier|credits|balance|is_pro|subscription\w*|verified|stripe_customer_id|user_id|owner_id)$/.test(c)));
+      const risky = [...sqlTables(ev).values(), ...(ev.schema?.prisma ?? []).map((m) => ({ cols: m.fields.map((f) => f.column) }))].filter((t) => t.cols.some((c) => /^(role|is_admin|admin|plan|tier|credits|balance|is_pro|subscription\w*|verified|stripe_customer_id|user_id|owner_id)$/.test(c)));
       return { status: 'warn', detail: `${found.length} place(s) write the request body straight into the database. A user can add fields the form never shows${risky.length ? `, such as ${list([...new Set(risky.flatMap((t) => t.cols.filter((c) => /^(role|is_admin|admin|plan|tier|credits|balance|is_pro|verified|user_id|owner_id)$/.test(c))))], 4)}` : ', such as role, plan or credits'}.`, fix: `List the allowed fields explicitly in ${list([...new Set(found.map((x) => x.split(':')[0]))], 3)}, for example "const { name, bio } = body; await db.update({ name, bio })".`, evidence: found };
     },
   },

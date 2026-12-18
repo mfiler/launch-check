@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { readLockfiles } from './lockfiles.mjs';
+import { parsePrisma, parseSql } from './schema.mjs';
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'Pods', 'build', 'dist', 'web-build', '.expo', '.next', '.nuxt', '.svelte-kit', '.output', '.vercel', '.gradle', 'DerivedData', '.turbo', 'coverage', 'vendor', '__pycache__', '.venv', 'venv', '.terraform']);
 // Web frameworks, server languages, infrastructure and email templates as well as mobile code.
@@ -139,26 +140,6 @@ function gitTrackedFiles(root) {
 
 const readJson = (path) => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; } };
 
-// Parse the CREATE TABLE and ENABLE ROW LEVEL SECURITY statements across all migrations, in order.
-function supabaseTables(files, read) {
-  const tables = new Map(); // name -> { rls, file }
-  const name = (raw) => raw.replace(/"/g, '').replace(/^public\./i, '').toLowerCase();
-  for (const f of files.filter((p) => /supabase\/migrations\/.*\.sql$/.test(p)).sort()) {
-    const sql = read(f).replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, '');
-    for (const m of sql.matchAll(/create\s+(?:(?:global|local)\s+)?(?:(?:temp|temporary|unlogged)\s+)?table\s+(?:if\s+not\s+exists\s+)?([\w."]+)/gi)) {
-      const n = name(m[1]);
-      if (n.includes('.')) continue; // other schemas are not exposed through the public API
-      if (!tables.has(n)) tables.set(n, { rls: false, file: f });
-    }
-    for (const m of sql.matchAll(/alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([\w."]+)\s+(enable|disable)\s+row\s+level\s+security/gi)) {
-      const t = tables.get(name(m[1]));
-      if (t) t.rls = m[2].toLowerCase() === 'enable';
-    }
-    for (const m of sql.matchAll(/drop\s+table\s+(?:if\s+exists\s+)?([\w."]+)/gi)) tables.delete(name(m[1]));
-  }
-  return [...tables].map(([table, v]) => ({ table, ...v }));
-}
-
 async function fetchText(url) {
   try {
     const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(15000) });
@@ -264,6 +245,10 @@ export async function collectProject(root) {
   const textFiles = appFiles.filter((f) => TEXT_EXT.test(f));
   const grepAll = (re) => textFiles.filter((p) => re.test(read(p)));
 
+  // Database schema: SQL migrations in order (Supabase folders, or any SQL in a Supabase project) and Prisma models.
+  const sqlFiles = appFiles.filter((f) => /\.sql$/i.test(f) && !/(^|\/)seed[^/]*\.sql$/i.test(f) && (/(^|\/)supabase\//.test(f) || providers.includes('Supabase'))).sort();
+  const schema = { sqlFiles, ...parseSql(sqlFiles, read), prisma: parsePrisma(appFiles.filter((f) => /\.prisma$/.test(f)), read) };
+
   const rulesFiles = appFiles.filter((p) => /(firestore|storage|database)\.rules$|database\.rules\.json$/.test(p));
 
   return {
@@ -274,7 +259,8 @@ export async function collectProject(root) {
     encryptionDeclared: expo?.ios?.config?.usesNonExemptEncryption !== undefined || expo?.ios?.infoPlist?.ITSAppUsesNonExemptEncryption !== undefined
       || appFiles.some((p) => p.endsWith('Info.plist') && /ITSAppUsesNonExemptEncryption/.test(read(p))),
     android, secrets, trackedEnvFiles, providers, privacyUrls, privacyPolicy, vendorPrivacyUrls,
-    supabase: appFiles.some((p) => p.startsWith('supabase/migrations/')) ? supabaseTables(appFiles, read) : null,
+    schema,
+    supabase: appFiles.some((p) => p.startsWith('supabase/migrations/')) ? [...schema.tables.values()].filter((t) => t.schema === 'public').map((t) => ({ table: t.name, rls: t.rls, file: t.file })) : null,
     firebaseRules: rulesFiles.map((p) => ({ file: p, open: /allow\s+read\s*,\s*write\s*:\s*if\s+true|allow\s+(read|write)\s*:\s*if\s+true|"\.(read|write)"\s*:\s*true/.test(read(p)) })),
   };
 }

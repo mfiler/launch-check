@@ -65,6 +65,38 @@ alter view order_list set (security_invoker = true);` }, 'pass'),
   c('code-supabase-definer-functions', 'definer RPC revoked from anon passes', { [MIG]: `create function public.admin_stats() returns int language sql security definer as $$ select 1; $$;
 revoke execute on function public.admin_stats from public, anon;` }, 'pass'),
 
+  c('code-supabase-definer-functions', 'revoked from PUBLIC only still warns: Supabase grants anon directly', { [MIG]: `create function public.admin_stats() returns int language sql security definer as $$ select 1; $$;
+revoke all on function public.admin_stats() from public;` }, 'warn'),
+  c('code-supabase-definer-functions', 'a later grant to anon reopens a revoked function', { [MIG]: `create function public.list_users() returns setof text language sql security definer as $$ select email from auth.users; $$;
+revoke execute on function public.list_users() from public, anon, authenticated;
+grant execute on function public.list_users() to anon;` }, 'warn'),
+  c('code-supabase-definer-functions', 'drop and re-create after a revoke restores the default grant', { [MIG]: `create function public.list_users() returns setof text language sql security definer as $$ select 1; $$;
+revoke execute on function public.list_users() from public, anon;
+drop function public.list_users();
+create function public.list_users() returns setof text language sql security definer as $$ select email from auth.users; $$;` }, 'warn'),
+  c('code-supabase-definer-functions', 'false alarm: create or replace keeps an earlier revoke, and one revoke can name several functions', { [MIG]: `create function public.a(x int) returns int language sql security definer as $$ select 1; $$;
+create function public.b() returns int language sql security definer as $$ select 2; $$;
+revoke execute on function public.a(int), public.b() from public, anon;
+create or replace function public.a(x int) returns int language sql security definer as $$ select 3; $$;` }, 'pass'),
+  c('code-supabase-definer-functions', 'false alarm: default privileges revoked before the function is created', { [MIG]: `alter default privileges in schema public revoke execute on functions from public, anon;
+create function public.a() returns int language sql security definer as $$ select 1; $$;` }, 'pass'),
+
+  // ---------- PII readable by anon
+  c('code-supabase-anon-pii', 'public-profile policy exposes email to signed-out visitors', { [MIG]: `create table profiles (id uuid primary key, handle text, email text, is_public boolean);
+alter table profiles enable row level security;
+create policy "public profiles" on profiles for select using (is_public);` }, 'warn'),
+  c('code-supabase-anon-pii', 'policy written for anon on a table with phone numbers', { [MIG]: `create table sellers (id uuid primary key, name text, phone text, status text);
+alter table sellers enable row level security;
+create policy "browse" on sellers for select to anon using (status = 'active');` }, 'warn'),
+  c('code-supabase-anon-pii', 'false alarm: anon may only select the public columns', { [MIG]: `create table profiles (id uuid primary key, handle text, email text, is_public boolean);
+alter table profiles enable row level security;
+create policy "public profiles" on profiles for select using (is_public);
+revoke select on profiles from anon;
+grant select (id, handle) on profiles to anon;` }, 'pass'),
+  c('code-supabase-anon-pii', 'false alarm: the policy is for signed-in owners only', { [MIG]: `create table profiles (id uuid primary key, email text);
+alter table profiles enable row level security;
+create policy "own" on profiles for select to authenticated using (auth.uid() = id);` }, 'pass'),
+
   // ---------- buckets
   c('code-storage-buckets', 'public avatars bucket passes', { [MIG]: `insert into storage.buckets (id, name, public, file_size_limit) values ('avatars', 'avatars', true, 1048576);` }, 'pass'),
   c('code-storage-buckets', 'public id-documents bucket warns', { [MIG]: `insert into storage.buckets (id, name, public) values ('id-documents', 'id-documents', true);` }, 'warn'),
