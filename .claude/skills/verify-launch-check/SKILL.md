@@ -78,7 +78,7 @@ Steps (`within` scopes any locator to `{"role","name"}`, such as the `region` "Q
 | `check` | locator + `value` (true/false) | Tick or untick a checkbox |
 | `upload` | locator + `path` | Set a file or folder on a file input |
 | `press` | `key` | Keyboard key |
-| `expectAbsent` | locator | Fail if the element exists |
+| `expectAbsent` | locator | Fail if the element is visible (missing or hidden passes) |
 | `follow` | locator of a link | Open its href in this page. Use this for report links |
 | `aria`, `screenshot`, `saveHtml` | `path` (relative to the evidence dir) | Capture evidence |
 

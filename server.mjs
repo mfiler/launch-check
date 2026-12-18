@@ -354,7 +354,8 @@ const routes = [
 
 const READS = new Set(['GET', 'HEAD']);
 
-createServer(async (req, res) => {
+// Node drops requests after 5 minutes by default; a scan waiting in the queue can take longer.
+createServer({ requestTimeout: 30 * 60_000 }, async (req, res) => {
   try {
     const path = new URL(req.url, 'http://x').pathname;
     for (const r of routes) {

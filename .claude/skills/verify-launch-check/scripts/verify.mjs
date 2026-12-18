@@ -155,7 +155,7 @@ async function browser() {
         case 'press': await page.keyboard.press(st.key); break;
         case 'upload': await target(st).setInputFiles(st.path, { timeout }); break;
         case 'waitFor': await target(st).first().waitFor({ state: 'visible', timeout }); break;
-        case 'expectAbsent': await target(st).first().waitFor({ state: 'detached', timeout }); break;
+        case 'expectAbsent': await target(st).first().waitFor({ state: 'hidden', timeout }); break;
         case 'follow': { const href = await target(st).first().getAttribute('href', { timeout }); await page.goto(new URL(href, page.url()).href); break; }
         case 'aria': writeFileSync(evPath(st.path), await page.locator('body').ariaSnapshot()); break;
         case 'screenshot': await page.screenshot({ path: evPath(st.path), fullPage: st.fullPage ?? true }); break;

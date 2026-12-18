@@ -21,7 +21,7 @@ To run it as a website other people sign in to, see [`HOSTING.md`](HOSTING.md).
 
 ## What you can do on the page
 
-- **Quick scan.** Paste a website address, paste the path of an app folder on your computer, or upload an app folder. You get a report in about a minute. Uploaded code is deleted when the scan ends.
+- **Quick scan.** Paste a website address, paste the path of an app folder on your computer, or upload an app folder. You get a report in about a minute. Uploaded code is deleted when the scan ends. With a folder, you can also give the live website it runs: the scan checks both and writes one report, with each finding marked "code" or "live site".
 - **Clients.** Built for agencies and for businesses with several sites or apps. Add each business, choose where its users live, and add its websites and app folders. "Scan all" scans everything. Each row shows the latest result, a "Got worse since last scan" badge, its report and its history. Each client also gets an overview report.
 - **Report branding.** Your business or agency name and logo go on every report. Each report is one HTML file you can email or print to PDF.
 
@@ -31,7 +31,7 @@ Clients, settings and history stay on your computer in `data/`. Set `DATA_DIR` t
 
 ## What it checks
 
-### Websites (130 checks)
+### Websites (148 checks)
 
 The scanner opens the site in Google Chrome four times, each time as a brand-new visitor:
 
@@ -45,15 +45,19 @@ It also reads the terms, refund, contact, cookie, imprint, accessibility and pri
 - **Cookies and privacy:** banners, reject buttons, cookie lifetimes, Global Privacy Control, pixels on video and health pages, pixels that receive what visitors type, Google Fonts and other embeds that load before consent, and privacy policy topics for GDPR, UK GDPR, CCPA and other US state laws.
 - **Security:** secret and AI keys in the page's JavaScript, exposed `.env`, `.git`, backup and source-map files, public API docs and GraphQL explorers, outdated libraries with known holes, session cookie flags, open CORS, card fields that bypass the payment provider, missing bot protection, and email spoofing.
 - **Selling online:** price and fee display, subscription renewal and online cancellation (FTC, California, EU), refund and withdrawal policies, pre-ticked boxes, fake countdowns and "was" prices, reviews, gift cards, giveaways, SMS sign-up wording, and business identity pages (Impressum, mentions légales, UK company details).
-- **Accessibility:** automated WCAG 2.2 AA tests on up to four pages (using [axe-core](https://github.com/dequelabs/axe-core)), an accessibility statement, and overlay widgets that do not fix problems.
+- **Accessibility:** automated WCAG 2.2 AA tests on up to four pages with two engines ([axe-core](https://github.com/dequelabs/axe-core) and [IBM Equal Access](https://github.com/IBMa/equal-access)), a keyboard-only walk (visible focus, focus traps, skip link, menus, reachable controls), an accessibility statement, and overlay widgets that do not fix problems.
+- **Second layer of consent banners:** opens the banner's settings and checks that the switches start off and that ad profiling is not switched on as "legitimate interest".
+- **Sign-in, sign-up and checkout pages** linked from the home page are read for pre-ticked boxes, hidden fees and missing terms. The scan reads them and never submits them.
 - **Content and children:** DMCA agent and takedown process, user-content reporting under the EU Digital Services Act and UK Online Safety Act, COPPA, the UK Children's Code, and age checks for adult content.
+- **Canada, Quebec, Australia and Brazil:** the privacy officer Quebec's Law 25 requires, Brazil's data protection officer (encarregado), 7-day right to cancel and CNPJ, privacy policies in the site's own language, and Canadian and Australian law added to existing checks: CASL and the Spam Act for marketing email, Ontario's AODA and Australia's Disability Discrimination Act for accessibility, the Privacy Act 1988, and Australia's single-total-price rule.
+- **Domain basics:** HTTPS redirect from the bare domain, certificate expiry, DKIM email signing and CAA records.
 - **Hosting advice** for Shopify, WordPress, Wix, Squarespace, Webflow, Framer, Ghost, HubSpot, Vercel, Netlify, GitHub Pages and Cloudflare.
 
 Downloading a tracker's code does not count as tracking. Only requests that send data do.
 
 **The requests it makes.** Besides the four visits and the linked pages, the scan sends one plain GET to each of about 17 well-known paths that are often left exposed by mistake (such as `/.env`, `/.git/HEAD`, `/backup.zip`, `/swagger.json`) and to the source maps of a few of the site's own scripts. It first requests a page that cannot exist, so a site that answers every address with a normal page is not reported as exposed. It never sends forms, tries passwords, or load-tests a server. Any `KEY=value` lines it reads are masked before they reach the report.
 
-### App and web source projects (237 checks)
+### App and web source projects (245 checks)
 
 Works with Expo, React Native, Flutter, native iOS and native Android, and with web projects (Next.js, Vue, Svelte, Astro, plain Node, Python, Ruby, PHP, Go), including Supabase and Firebase setups, Terraform, Dockerfiles and email templates. It reads files and never runs the project's code. Test and fixture folders are left out, except from the search for secrets.
 
@@ -85,6 +89,10 @@ Works with Expo, React Native, Flutter, native iOS and native Android, and with 
 - **Money leaks:** paid API and AI routes with no sign-in, rate limit, answer-length cap or spend limit; SMS pumping; upload size; image-optimizer abuse; looping triggers.
 - **Legal:** marketing email and text rules (CAN-SPAM, TCPA, PECR), subscriptions and cancellation, sign-up terms, AI disclosure and labelling, children's apps, copyright and takedown, open-source licences, health, biometric and other sensitive data, breach plans, data agreements, and transfers outside the EU and UK.
 - **More store rules:** Billing Library and 16 KB page support, Xcode and SDK versions, reviewer sign-in, restore purchases, paywall wording, web wrappers, placeholder content, age ratings, and links to web checkout.
+- **Known vulnerabilities** in installed package versions, read from npm, yarn, pnpm, Flutter, CocoaPods, Bundler and Python lockfiles and compared with the OSV database (see below).
+- **Database rules:** Supabase and Postgres migrations and Prisma files are read as a model of tables, policies and functions, so a table with no row level security is found even when the policy lives in another file.
+
+Mobile app reports open with an **app store readiness** table for each store: how many of its rules were checked, how many showed no issue, how many found a problem, and how many need a person. It is a count of rules, not a chance of approval, because people make the review decision.
 
 ## Command line
 
@@ -93,6 +101,7 @@ node scan.mjs https://www.example.com                          # US checks (the 
 node scan.mjs https://www.example.com --regions all            # every region, not only the US and California
 node scan.mjs --project ~/code/my-app --html app-report.html   # an app project
 node scan.mjs --project build/app-release.aab                   # a built app (.ipa, .apk or .aab)
+node scan.mjs --project ~/code/my-site --url https://my-site.com # the code and its live site, one report
 node scan.mjs --sites sites.example.txt --out reports          # many sites at once
 node scan.mjs https://www.example.com --html report.html --agency "Your Agency" --logo logo.png
 node scan.mjs https://www.example.com --regions UK,EU --from UK  # see what UK visitors see
@@ -165,19 +174,13 @@ To add a check, add an entry to the file in `checks/` for its area, with the law
 npm test
 ```
 
-`test/bad-app` is a deliberately broken app with ten planted problems. The test fails if any check stops catching its problem. `test/cases/` holds about 900 small cases, and every check needs at least one where it passes and one where it does not. Another test fails if a check's text uses a word reports refuse, such as "legally", or if two checks share an id. Run `npm test` after changing a check.
-
-## Roadmap
-
-- Read compiled `.ipa` and `.apk` files as well as source code.
-- A second accessibility engine (IBM Equal Access) and a keyboard-only test.
-- Visit sign-in, checkout and account pages, and read the second layer of consent banners.
-- Scan from proxies in each region.
+`test/bad-app` is a deliberately broken app with ten planted problems. The test fails if any check stops catching its problem. `test/cases/` holds over 1,000 small cases, and every check needs at least one where it passes and one where it does not. Another test fails if a check's text uses a word reports refuse, such as "legally", or if two checks share an id. Run `npm test` after changing a check.
 
 ## Built on
 
 - [Playwright](https://playwright.dev) (Apache-2.0)
 - [axe-core](https://github.com/dequelabs/axe-core) (MPL-2.0)
+- [IBM Equal Access accessibility-checker-engine](https://github.com/IBMa/equal-access) (Apache-2.0)
 - [DuckDuckGo autoconsent](https://github.com/duckduckgo/autoconsent) (MPL-2.0)
 - the [Open Cookie Database](https://github.com/jkwakman/Open-Cookie-Database) (Apache-2.0), downloaded when the scanner runs
 
