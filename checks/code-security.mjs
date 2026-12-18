@@ -136,6 +136,21 @@ const PAID = [
   ['Mapbox', /api\.mapbox\.com/],
 ];
 const paidIn = (ev, f) => PAID.filter(([, re]) => re.test(ev.read(f))).map(([n]) => n);
+// A worker that only sends what it claims from a queue: an RPC whose name says claim, dequeue or queue (or whose
+// SQL body locks rows with "skip locked"), or a select filtered on a pending status or a null sent_at that it then updates.
+// Calling it again only drains the queue, so the spend is capped by whoever can add rows, not by the caller.
+function queueClaim(ev, f) {
+  const c = code(ev, f);
+  if (/\.rpc\(/.test(c)) {
+    const fns = ev.schema?.functions ?? new Map();
+    const called = [...c.matchAll(/\.rpc\(\s*['"`](\w+)|\brpc\s*:\s*['"`](\w+)|['"`](\w+)['"`]/g)].map((m) => m[1] ?? m[2] ?? (fns.has(m[3].toLowerCase()) ? m[3] : null)).filter(Boolean);
+    const names = called.filter((n) => /claim|dequeue|queue|next_batch|lease/i.test(n) || /\bskip\s+locked\b/i.test(fns.get(n.toLowerCase())?.body ?? ''));
+    if (names.length) return `claims its work with ${list([...new Set(names)], 2)}`;
+  }
+  const pending = c.match(/\.(?:eq|in)\(\s*['"`](status|state)['"`]\s*,\s*\[?\s*['"`](pending|queued|unsent|new|ready|scheduled|waiting)['"`]|\.is\(\s*['"`](\w*(?:sent|processed|delivered|notified|emailed)_at)['"`]\s*,\s*null\s*\)/);
+  if (pending && /\.update\(/.test(c)) return `sends only rows where ${pending[1] ? `${pending[1]} is "${pending[2]}"` : `${pending[3]} is empty`} and then marks them`;
+  return null;
+}
 const AI_NAMES = ['OpenAI', 'Anthropic', 'Google Gemini', 'another AI model API'];
 const aiFiles = (ev) => cached(ev, 'ai', () => src(ev).filter((f) => paidIn(ev, f).some((p) => AI_NAMES.includes(p))));
 const usesAI = (ev) => aiFiles(ev).length > 0 || ev.providers.includes('OpenAI') || ev.providers.includes('Anthropic');
@@ -666,10 +681,12 @@ export const checks = [
     fix: 'Check the session at the top of each route that calls a paid API (for example "const user = await getUser(); if (!user) return new Response(null, { status: 401 })"), or protect the route in middleware.',
     rules: wallet('LLM10:2025 Unbounded Consumption; API4:2023, API6:2023'),
     run: (ev) => {
-      const open = routes(ev).map((f) => [f, paidIn(ev, f)]).filter(([f, p]) => p.length && !hasAuth(ev, f) && !/webhook|cron/i.test(f));
+      const unauth = routes(ev).map((f) => [f, paidIn(ev, f)]).filter(([f, p]) => p.length && !hasAuth(ev, f) && !/webhook|cron/i.test(f));
+      const queued = unauth.filter(([f]) => queueClaim(ev, f));
+      const open = unauth.filter(([f]) => !queueClaim(ev, f));
       const paid = routes(ev).filter((f) => paidIn(ev, f).length);
       if (!paid.length) return pass('No server route calls a paid AI, SMS, email or maps API.');
-      if (!open.length) return pass(`${paid.length} route(s) call a paid API, and each reads the signed-in user or sits behind auth middleware.`);
+      if (!open.length) return pass(`${paid.length} route(s) call a paid API. ${queued.length ? `${queued.length} need${queued.length === 1 ? 's' : ''} no login because ${queued.length === 1 ? 'it only sends' : 'they only send'} items claimed from a queue, so calling again cannot send more than was queued (whoever can add to the queue sets the cost). The others read the signed-in user or sit` : 'Each reads the signed-in user or sits'} behind auth middleware.`, queued.map(([f]) => `${f}: ${queueClaim(ev, f)}`));
       return { status: 'warn', detail: `${open.length} route(s) call a paid API with no login check the scan could find. Anyone who finds the URL can call it in a loop and you pay for every call.`, fix: `Require a signed-in user in ${list(open.map(([f]) => f), 3)} before the paid call. If the route must be public (a contact form, a demo), add a CAPTCHA and a strict per-IP limit.`, evidence: open.map(([f, p]) => `${f}: calls ${list(p)}`) };
     },
   },
@@ -682,8 +699,9 @@ export const checks = [
     run: (ev) => {
       const paid = routes(ev).filter((f) => paidIn(ev, f).length && !/webhook|cron/i.test(f));
       if (!paid.length) return pass('No server route calls a paid AI, SMS, email or maps API.');
-      const open = paid.filter((f) => !hasRate(ev, f));
-      if (!open.length) return pass(`${paid.length} route(s) call a paid API and each has a rate limit or usage counter.`);
+      const queued = paid.filter((f) => !hasRate(ev, f) && queueClaim(ev, f));
+      const open = paid.filter((f) => !hasRate(ev, f) && !queueClaim(ev, f));
+      if (!open.length) return pass(`${paid.length} route(s) call a paid API. ${queued.length ? `${queued.length} only send${queued.length === 1 ? 's' : ''} items claimed from a queue, so repeat calls cannot spend more than was queued (whoever can add to the queue sets the cost). The others have` : 'Each has'} a rate limit or usage counter.`, queued.map((f) => `${f}: ${queueClaim(ev, f)}`));
       return { status: 'warn', detail: `${open.length} route(s) call a paid API with no rate limit or usage quota in the code. One user, or a stolen session, can spend without limit.`, fix: `Add a per-user rate limit and a daily cap to ${list(open, 3)}, and set a monthly spend limit in each provider's dashboard.`, evidence: open.map((f) => `${f}: calls ${list(paidIn(ev, f))}`) };
     },
   },
