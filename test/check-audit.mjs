@@ -225,7 +225,7 @@ const APPS = {
       'package.json': json({ name: 'good-app', dependencies: { expo: '~53.0.0', 'expo-camera': '*', '@supabase/supabase-js': '*', '@stripe/stripe-react-native': '*', 'expo-apple-authentication': '*', '@react-native-google-signin/google-signin': '*', 'expo-build-properties': '*' } }),
       'app.json': json({ expo: { name: 'GoodApp', plugins: [
         ['expo-camera', { cameraPermission: 'GoodApp uses the camera so you can photograph items you list for trade.', microphonePermission: 'GoodApp records sound only when you film a video of an item you list.' }],
-        ['expo-build-properties', { android: { targetSdkVersion: 35 } }],
+        ['expo-build-properties', { android: { targetSdkVersion: 36 } }],
       ], ios: { privacyManifests: { NSPrivacyAccessedAPITypes: [] }, config: { usesNonExemptEncryption: false } } } }),
       'app/settings.tsx': `import { supabase } from '../lib/supabase';
 export const signUp = (email, password) => supabase.auth.signUp({ email, password });

@@ -29,7 +29,7 @@ Clients, settings and history stay on your computer in `data/`. Set `DATA_DIR` t
 
 ## What it checks
 
-### Websites (16 checks)
+### Websites (130 checks)
 
 The scanner opens the site in Google Chrome four times, each time as a brand-new visitor:
 
@@ -38,21 +38,22 @@ The scanner opens the site in Google Chrome four times, each time as a brand-new
 3. **Clicking "reject all".** [DuckDuckGo autoconsent](https://github.com/duckduckgo/autoconsent) recognises about 2,000 consent banners and clicks their reject path. Any tracker that still receives data afterwards is reported.
 4. **Reading the privacy policy** for the topics GDPR and California law require.
 
-It also checks:
-- HTTPS
-- the "Do Not Sell or Share" link
-- terms of service
-- pixels on pages with video (the Video Privacy Protection Act)
-- automated accessibility on up to four pages (WCAG 2.2 AA, using [axe-core](https://github.com/dequelabs/axe-core))
-- an accessibility statement
-- basic security headers
-- hosting-specific advice for Shopify, WordPress, Wix, Squarespace, Webflow, Framer, Ghost, HubSpot, Vercel, Netlify, GitHub Pages and Cloudflare
+It also reads the terms, refund, contact, cookie, imprint, accessibility and pricing pages it finds, the site's own JavaScript and JSON responses, its forms, and its SPF and DMARC email records. Then it checks:
+
+- **Cookies and privacy:** banners, reject buttons, cookie lifetimes, Global Privacy Control, pixels on video and health pages, pixels that receive what visitors type, Google Fonts and other embeds that load before consent, and privacy policy topics for GDPR, UK GDPR, CCPA and other US state laws.
+- **Security:** secret and AI keys in the page's JavaScript, exposed `.env`, `.git`, backup and source-map files, public API docs and GraphQL explorers, outdated libraries with known holes, session cookie flags, open CORS, card fields that bypass the payment provider, missing bot protection, and email spoofing.
+- **Selling online:** price and fee display, subscription renewal and online cancellation (FTC, California, EU), refund and withdrawal policies, pre-ticked boxes, fake countdowns and "was" prices, reviews, gift cards, giveaways, SMS sign-up wording, and business identity pages (Impressum, mentions légales, UK company details).
+- **Accessibility:** automated WCAG 2.2 AA tests on up to four pages (using [axe-core](https://github.com/dequelabs/axe-core)), an accessibility statement, and overlay widgets that do not fix problems.
+- **Content and children:** DMCA agent and takedown process, user-content reporting under the EU Digital Services Act and UK Online Safety Act, COPPA, the UK Children's Code, and age checks for adult content.
+- **Hosting advice** for Shopify, WordPress, Wix, Squarespace, Webflow, Framer, Ghost, HubSpot, Vercel, Netlify, GitHub Pages and Cloudflare.
 
 Downloading a tracker's code does not count as tracking. Only requests that send data do.
 
-### App source projects (18 checks)
+**The requests it makes.** Besides the four visits and the linked pages, the scan sends one plain GET to each of about 17 well-known paths that are often left exposed by mistake (such as `/.env`, `/.git/HEAD`, `/backup.zip`, `/swagger.json`) and to the source maps of a few of the site's own scripts. It first requests a page that cannot exist, so a site that answers every address with a normal page is not reported as exposed. It never sends forms, tries passwords, or load-tests a server. Any `KEY=value` lines it reads are masked before they reach the report.
 
-Works with Expo, React Native, Flutter, native iOS and native Android. It reads files and never runs the project's code.
+### App and web source projects (234 checks)
+
+Works with Expo, React Native, Flutter, native iOS and native Android, and with web projects (Next.js, Vue, Svelte, Astro, plain Node, Python, Ruby, PHP, Go), including Supabase and Firebase setups, Terraform, Dockerfiles and email templates. It reads files and never runs the project's code. Test and fixture folders are left out, except from the search for secrets.
 
 - **App Store and Google Play:**
   - permission explanations
@@ -73,9 +74,15 @@ Works with Expo, React Native, Flutter, native iOS and native Android. It reads 
   - a draft of the store privacy labels
   - children and teen users
 - **Security:**
-  - secret keys committed to the repository
-  - Supabase row level security
-  - Firebase rules
+  - secret keys committed to the repository, sent to the browser or built into the app
+  - Supabase row level security, policies, views and storage buckets; Firebase rules and App Check
+  - routes that change or return data without checking who is calling, admin routes, and records loaded by id
+  - sign-in: password hashing, rate limits, reset links, token storage and expiry, two-factor
+  - injection: SQL, HTML, `eval`, shell commands, file paths, XML, redirects
+  - CI workflows, GitHub Actions and dependency hygiene
+- **Money leaks:** paid API and AI routes with no sign-in, rate limit, answer-length cap or spend limit; SMS pumping; upload size; image-optimizer abuse; looping triggers.
+- **Legal:** marketing email and text rules (CAN-SPAM, TCPA, PECR), subscriptions and cancellation, sign-up terms, AI disclosure and labelling, children's apps, copyright and takedown, open-source licences, health, biometric and other sensitive data, breach plans, data agreements, and transfers outside the EU and UK.
+- **More store rules:** Billing Library and 16 KB page support, Xcode and SDK versions, reviewer sign-in, restore purchases, paywall wording, web wrappers, placeholder content, age ratings, and links to web checkout.
 
 ## Command line
 
@@ -119,9 +126,9 @@ Reports never use words like "compliant" or "guaranteed". The report writer refu
 | File | What it does |
 | --- | --- |
 | `engine.mjs` | The shared core: regions, `scanWebsite` and `scanProject` |
-| `collect.mjs` | Opens a website and records the evidence |
+| `collect.mjs`, `collect-extra.mjs` | Open a website and record the evidence: requests, cookies, page text, scripts, forms, linked legal pages, exposed-file requests and email records |
 | `collect-project.mjs` | Reads an app's source folder and records the evidence |
-| `checks.mjs`, `app-checks.mjs` | The check registries. Each check is a small function over the evidence and names the laws it relates to in each region |
+| `checks.mjs`, `app-checks.mjs`, `checks/*.mjs` | The check registries. Each check is a small function over the evidence and names the laws it relates to in each region. `checks/` holds one file per area: site security, US and EU site law, code security, store rules and code law |
 | `platforms.mjs` | Recognises the hosting platform and gives advice for it |
 | `cookie-db.mjs` | Loads the Open Cookie Database and caches it in `.cache/` for a month |
 | `report.mjs` | Writes the HTML reports and escapes all text taken from scanned sites |
@@ -129,7 +136,7 @@ Reports never use words like "compliant" or "guaranteed". The report writer refu
 | `workspace.mjs`, `server.mjs`, `ui.html` | The local web page, clients and history |
 | `scan.mjs` | The command line |
 
-To add a check, add an entry to `checks.mjs` or `app-checks.mjs` with the laws it relates to. To add a country, add it to `JURISDICTIONS` in `engine.mjs` and give the relevant checks a rule for it.
+To add a check, add an entry to the file in `checks/` for its area, with the laws it relates to, and add cases for it in `test/cases/`. To add a country, add it to `JURISDICTIONS` in `engine.mjs` and give the relevant checks a rule for it.
 
 ### Tests
 
@@ -137,13 +144,14 @@ To add a check, add an entry to `checks.mjs` or `app-checks.mjs` with the laws i
 npm test
 ```
 
-`test/bad-app` is a deliberately broken app with ten planted problems. The test fails if any check stops catching its problem. Another test fails if a check's text uses a word reports refuse, such as "legally". Run `npm test` after changing a check.
+`test/bad-app` is a deliberately broken app with ten planted problems. The test fails if any check stops catching its problem. `test/cases/` holds about 870 small cases, and every check needs at least one where it passes and one where it does not. Another test fails if a check's text uses a word reports refuse, such as "legally", or if two checks share an id. Run `npm test` after changing a check.
 
 ## Roadmap
 
 - Read compiled `.ipa` and `.apk` files as well as source code.
 - A second accessibility engine (IBM Equal Access) and a keyboard-only test.
-- Flag Supabase policies that let anyone read every row.
+- Visit sign-in, checkout and account pages, and read the second layer of consent banners.
+- Read yarn, pnpm and Flutter lockfiles, and check dependencies against an offline vulnerability list.
 - Scan from proxies in each region.
 - Canada, Australia and Brazil.
 

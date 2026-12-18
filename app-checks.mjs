@@ -2,11 +2,11 @@
 // from an app's source folder. Same shape as checks.mjs, so the engine and report treat both alike.
 import { PAYMENT_PROVIDERS, PROVIDER_DISCLOSURE, PUSH_LIB, TRACKING_PROVIDERS } from './collect-project.mjs';
 
-const APPLE = (cite) => ({ region: 'App Store', law: 'App Store Review Guidelines', cite });
-const PLAY = (cite) => ({ region: 'Google Play', law: 'Google Play Developer Policy', cite });
-const files = (list, max = 5) => list.slice(0, max).map((f) => `found in ${f}`);
-const isExpo = (ev) => ev.framework.startsWith('Expo');
-const list = (items, max = 6) => items.slice(0, max).join(', ') + (items.length > max ? `, and ${items.length - max} more` : '');
+export const APPLE = (cite) => ({ region: 'App Store', law: 'App Store Review Guidelines', cite });
+export const PLAY = (cite) => ({ region: 'Google Play', law: 'Google Play Developer Policy', cite });
+export const files = (list, max = 5) => list.slice(0, max).map((f) => `found in ${f}`);
+export const isExpo = (ev) => ev.framework.startsWith('Expo');
+export const list = (items, max = 6) => items.slice(0, max).join(', ') + (items.length > max ? `, and ${items.length - max} more` : '');
 
 const GENERIC_TEXT = /^\s*(allow\s+\$\(PRODUCT_NAME\)|this app (needs|requires|uses)|we need|needs? access|access (your|to))/i;
 
@@ -243,14 +243,14 @@ export const appChecks = [
     id: 'android-target-sdk',
     area: 'Store review',
     title: 'Android app targets a version Google Play still accepts',
-    fix: 'Raise the target Android version to the one Google Play currently requires (API 35, Android 15, since 31 August 2025; Google raises it each August). In Expo, upgrade the Expo SDK at least once a year, since each SDK sets the target for you.',
+    fix: 'Raise the target Android version to the one Google Play currently requires (API 36, Android 16, since 31 August 2026; Google raises it each August). In Expo, upgrade the Expo SDK at least once a year, since each SDK sets the target for you.',
     rules: [PLAY('Target API level requirements')],
     run: (ev) => {
       const a = ev.android;
-      const MIN = 35; // requirement for new apps and updates from 31 August 2025
+      const MIN = 36; // requirement for new apps and updates from 31 August 2026
       if (a.targetSdk) return a.targetSdk >= MIN
         ? { status: 'pass', detail: `Targets API ${a.targetSdk} (set in ${a.targetFrom}). Google raises the minimum each August, so check again then.` }
-        : { status: 'fail', detail: `The app targets API ${a.targetSdk} (set in ${a.targetFrom}). Google Play has required API ${MIN} or higher for new apps and updates since 31 August 2025.`, fix: `Raise targetSdkVersion in ${a.targetFrom} from ${a.targetSdk} to ${MIN} or higher, then test the app on Android 15.` };
+        : { status: 'fail', detail: `The app targets API ${a.targetSdk} (set in ${a.targetFrom}). Google Play has required API ${MIN} or higher for new apps and updates since 31 August 2026.`, fix: `Raise targetSdkVersion in ${a.targetFrom} from ${a.targetSdk} to ${MIN} or higher, then test the app on Android 16.` };
       if (a.expoSdk) return { status: 'manual', detail: `Expo SDK ${a.expoSdk} sets the target version during the build, so the scan cannot read it.`, fix: `Confirm in the build log or the Play Console that the app targets API ${MIN} or higher.` };
       if (!a.hasNativeFolder && !Object.keys(ev.deps).length) return { status: 'pass', detail: 'No Android app in this project.' };
       return { status: 'manual', detail: 'The scan could not read the target Android version from this project.', fix: `Check the target version in the Play Console. It must be API ${MIN} or higher.` };

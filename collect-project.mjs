@@ -4,9 +4,12 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
-const SKIP_DIRS = new Set(['node_modules', '.git', 'Pods', 'build', 'dist', 'web-build', '.expo', '.next', '.gradle', 'DerivedData', '.turbo', 'coverage', 'vendor']);
-const TEXT_EXT = /\.(js|jsx|ts|tsx|mjs|cjs|json|swift|m|mm|h|kt|kts|java|dart|gradle|xml|plist|xcprivacy|sql|rules|html|md|yml|yaml|toml|env|properties|txt|p8|pem|key)$|(^|\/)\.env[^/]*$/i;
-const SOURCE_EXT = /\.(js|jsx|ts|tsx|mjs|swift|m|mm|kt|java|dart|html)$/i;
+const SKIP_DIRS = new Set(['node_modules', '.git', 'Pods', 'build', 'dist', 'web-build', '.expo', '.next', '.nuxt', '.svelte-kit', '.output', '.vercel', '.gradle', 'DerivedData', '.turbo', 'coverage', 'vendor', '__pycache__', '.venv', 'venv', '.terraform']);
+// Web frameworks, server languages, infrastructure and email templates as well as mobile code.
+const TEXT_EXT = /\.(js|jsx|ts|tsx|mjs|cjs|vue|svelte|astro|py|rb|php|go|rs|cs|json|swift|m|mm|h|kt|kts|java|dart|gradle|xml|plist|xcprivacy|entitlements|pbxproj|lock|sql|prisma|rules|html|hbs|handlebars|mjml|liquid|ejs|njk|md|mdx|yml|yaml|toml|tf|env|properties|txt|p8|pem|key|css)$|(^|\/)(\.env[^/]*|Dockerfile[^/]*|Podfile\.lock)$/i;
+// Test fixtures and stories hold sample data, not the shipped app. Secrets are still searched there.
+const TEST_PATH = /(^|\/)(test|tests|__tests__|__mocks__|spec|fixtures?|e2e|cypress|stories)\/|\.(test|spec|stories)\.[a-z]+$/i;
+const SOURCE_EXT = /\.(js|jsx|ts|tsx|mjs|cjs|vue|svelte|astro|py|rb|php|go|swift|m|mm|kt|java|dart|html|hbs|handlebars|mjml|liquid|ejs|njk)$/i;
 
 // iOS permission keys each library needs, and the Expo plugin option that sets the text.
 const IOS_PERMISSIONS = {
@@ -171,7 +174,8 @@ export async function collectProject(root) {
   const tracked = gitTrackedFiles(root);
   const cache = new Map();
   const read = (p) => { if (!cache.has(p)) cache.set(p, (() => { try { return readFileSync(join(root, p), 'utf8'); } catch { return ''; } })()); return cache.get(p); };
-  const sourceFiles = files.filter((p) => SOURCE_EXT.test(p));
+  const appFiles = files.filter((p) => !TEST_PATH.test(p));
+  const sourceFiles = appFiles.filter((p) => SOURCE_EXT.test(p));
   const codeCache = new Map();
   const code = (p) => { if (!codeCache.has(p)) codeCache.set(p, stripComments(read(p))); return codeCache.get(p); };
   const grep = (re) => sourceFiles.filter((p) => re.test(code(p)));
@@ -181,8 +185,8 @@ export async function collectProject(root) {
   const expo = readJson(join(root, 'app.json'))?.expo ?? readJson(join(root, 'app.config.json'))?.expo ?? null;
   const framework = deps.expo ? 'Expo (React Native)' : deps['react-native'] ? 'React Native'
     : existsSync(join(root, 'pubspec.yaml')) ? 'Flutter'
-    : files.some((p) => /\.xcodeproj\//.test(p) || p.endsWith('Info.plist')) && !files.some((p) => p.endsWith('AndroidManifest.xml')) ? 'Native iOS'
-    : files.some((p) => p.endsWith('AndroidManifest.xml')) ? 'Native Android' : 'Unknown';
+    : appFiles.some((p) => /\.xcodeproj\//.test(p) || p.endsWith('Info.plist')) && !appFiles.some((p) => p.endsWith('AndroidManifest.xml')) ? 'Native iOS'
+    : appFiles.some((p) => p.endsWith('AndroidManifest.xml')) ? 'Native Android' : 'Unknown';
 
   // iOS permission texts: Expo plugin options, Expo infoPlist, then any native Info.plist.
   const iosStrings = {};
@@ -196,7 +200,7 @@ export async function collectProject(root) {
     }
   }
   for (const [k, v] of Object.entries(expo?.ios?.infoPlist ?? {})) if (/UsageDescription$/.test(k)) iosStrings[k] = v;
-  for (const p of files.filter((f) => /(^|\/)Info\.plist$/.test(f) && !/Pods\//.test(f))) {
+  for (const p of appFiles.filter((f) => /(^|\/)Info\.plist$/.test(f) && !/Pods\//.test(f))) {
     for (const m of read(p).matchAll(/<key>((?:NS|NFC)\w*UsageDescription)<\/key>\s*<string>([\s\S]*?)<\/string>/g)) iosStrings[m[1]] ??= m[2];
   }
   // Which permission keys the app needs, from the libraries it uses.
@@ -213,7 +217,7 @@ export async function collectProject(root) {
   const iosUnknownLibs = Object.keys(deps).filter((d) => !IOS_PERMISSIONS[d] && SENSITIVE_LIB.test(d));
 
   const androidPermissions = new Set(expo?.android?.permissions ?? []);
-  for (const p of files.filter((f) => f.endsWith('AndroidManifest.xml'))) {
+  for (const p of appFiles.filter((f) => f.endsWith('AndroidManifest.xml'))) {
     for (const m of read(p).matchAll(/<uses-permission[^>]*android:name="([^"]+)"/g)) androidPermissions.add(m[1]);
   }
   // Permissions that Expo config plugins add at build time.
@@ -238,33 +242,41 @@ export async function collectProject(root) {
 
   const providers = PROVIDERS.filter((p) => (p.deps && Object.keys(deps).some((d) => p.deps.test(d))) || (p.code && grep(p.code).length)).map((p) => p.name);
 
-  const privacyUrls = [...new Set(sourceFiles.flatMap((p) => [...read(p).matchAll(/https?:\/\/[^\s'"`)<>]*privacy[^\s'"`)<>]*/gi)].map((m) => m[0])))];
+  const privacyUrls = [...new Set(sourceFiles.flatMap((p) => [...read(p).matchAll(/https?:\/\/[^\s'"`)<>]*privacy[^\s'"`)<>]*/gi)].map((m) => m[0]).filter((u) => !/[${}]/.test(u))))];
   const ownPrivacyUrl = privacyUrls.find((u) => !isVendorUrl(u));
   const privacyPolicy = ownPrivacyUrl ? await fetchText(ownPrivacyUrl) : null;
   const vendorPrivacyUrls = privacyUrls.filter(isVendorUrl);
 
   // Google Play's target Android version: native build files first, then expo-build-properties.
-  const gradle = files.filter((p) => /android\/(app\/)?build\.gradle(\.kts)?$/.test(p)).map(read).join('\n');
+  const gradle = appFiles.filter((p) => /android\/(app\/)?build\.gradle(\.kts)?$/.test(p)).map(read).join('\n');
   const gradleTarget = gradle.match(/targetSdk(?:Version)?\s*[=(]?\s*(\d{2})/)?.[1];
   const buildProps = (expo?.plugins ?? []).find((e) => Array.isArray(e) && e[0] === 'expo-build-properties')?.[1];
   const android = {
     targetSdk: Number(gradleTarget ?? buildProps?.android?.targetSdkVersion) || null,
     targetFrom: gradleTarget ? 'android/build.gradle' : buildProps?.android?.targetSdkVersion ? 'expo-build-properties in app.json' : null,
     expoSdk: Number(String(deps.expo ?? '').match(/(\d+)\./)?.[1]) || null,
-    hasNativeFolder: files.some((p) => p.startsWith('android/')),
+    hasNativeFolder: appFiles.some((p) => p.startsWith('android/')),
   };
 
-  const rulesFiles = files.filter((p) => /(firestore|storage|database)\.rules$|database\.rules\.json$/.test(p));
+  // Every installed package with its version and licence, from the npm lockfile (v2 and v3 record licences).
+  const lockJson = readJson(join(root, 'package-lock.json'));
+  const lock = lockJson?.packages
+    ? Object.entries(lockJson.packages).filter(([k]) => k.startsWith('node_modules/')).map(([k, v]) => ({ name: k.replace(/^.*node_modules\//, ''), version: v.version ?? '', license: typeof v.license === 'string' ? v.license : '', dev: !!v.dev, installScript: !!v.hasInstallScript, deprecated: v.deprecated ?? null }))
+    : [];
+  const textFiles = appFiles.filter((f) => TEXT_EXT.test(f));
+  const grepAll = (re) => textFiles.filter((p) => re.test(read(p)));
+
+  const rulesFiles = appFiles.filter((p) => /(firestore|storage|database)\.rules$|database\.rules\.json$/.test(p));
 
   return {
     root, appName: expo?.name ?? pkg.name ?? root.split(/[\\/]/).pop(), framework, deps, expo, pluginOptions,
-    files, sourceFiles, tracked, grep, read,
+    files: appFiles, sourceFiles, textFiles, tracked, grep, grepAll, read, code, lock,
     iosStrings, iosNeeded, iosUnknownLibs, androidPermissions: [...androidPermissions],
-    privacyManifest: !!expo?.ios?.privacyManifests || files.some((p) => p.endsWith('PrivacyInfo.xcprivacy')),
+    privacyManifest: !!expo?.ios?.privacyManifests || appFiles.some((p) => p.endsWith('PrivacyInfo.xcprivacy')),
     encryptionDeclared: expo?.ios?.config?.usesNonExemptEncryption !== undefined || expo?.ios?.infoPlist?.ITSAppUsesNonExemptEncryption !== undefined
-      || files.some((p) => p.endsWith('Info.plist') && /ITSAppUsesNonExemptEncryption/.test(read(p))),
+      || appFiles.some((p) => p.endsWith('Info.plist') && /ITSAppUsesNonExemptEncryption/.test(read(p))),
     android, secrets, trackedEnvFiles, providers, privacyUrls, privacyPolicy, vendorPrivacyUrls,
-    supabase: files.some((p) => p.startsWith('supabase/migrations/')) ? supabaseTables(files, read) : null,
+    supabase: appFiles.some((p) => p.startsWith('supabase/migrations/')) ? supabaseTables(appFiles, read) : null,
     firebaseRules: rulesFiles.map((p) => ({ file: p, open: /allow\s+read\s*,\s*write\s*:\s*if\s+true|allow\s+(read|write)\s*:\s*if\s+true|"\.(read|write)"\s*:\s*true/.test(read(p)) })),
   };
 }

@@ -1,10 +1,10 @@
 // Every report refuses words such as "compliant" or "legally". A check whose text uses one would
 // stop that report from printing, so catch it here instead of on a user's scan.
 // Run: node test/wording.mjs
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { BANNED_WORDS } from '../report.mjs';
 
-const files = ['checks.mjs', 'app-checks.mjs', 'platforms.mjs', 'collect.mjs', 'collect-project.mjs'];
+const files = ['checks.mjs', 'app-checks.mjs', 'platforms.mjs', 'collect.mjs', 'collect-project.mjs', 'collect-extra.mjs', ...readdirSync(new URL('../checks/', import.meta.url)).map((f) => `checks/${f}`)];
 const global = new RegExp(BANNED_WORDS.source, 'gi');
 let failed = 0;
 for (const file of files) {

@@ -1,9 +1,19 @@
 // The shared core. Both the command line (scan.mjs) and the web app (server.mjs) call these.
 // A scan = collect evidence once, then run every check in scope over it.
 import { collect } from './collect.mjs';
-import { checks as websiteChecks } from './checks.mjs';
+import { checks as baseWebsiteChecks } from './checks.mjs';
 import { collectProject } from './collect-project.mjs';
-import { appChecks } from './app-checks.mjs';
+import { appChecks as baseAppChecks } from './app-checks.mjs';
+import { checks as siteSecurity } from './checks/site-security.mjs';
+import { checks as siteLegalUs } from './checks/site-legal-us.mjs';
+import { checks as siteLegalEu } from './checks/site-legal-eu.mjs';
+import { checks as codeSecurity } from './checks/code-security.mjs';
+import { checks as codeStores } from './checks/code-stores.mjs';
+import { checks as codeLegal } from './checks/code-legal.mjs';
+
+// Website checks read what collect.mjs records; app checks read a project folder.
+export const websiteChecks = [...baseWebsiteChecks, ...siteSecurity, ...siteLegalUs, ...siteLegalEu];
+export const appChecks = [...baseAppChecks, ...codeSecurity, ...codeStores, ...codeLegal];
 
 export const DISCLAIMER = 'An automated scan produced this report. It is not legal advice. A report with no issues found does not mean a site or app is compliant or safe from lawsuits, because the scan checks only what software can see. Have a qualified lawyer review anything that matters.';
 
@@ -37,7 +47,7 @@ function runChecks(checks, evidence, regions, blockedDetail) {
     .map((c) => {
       let outcome;
       if (blockedDetail) outcome = { status: 'manual', detail: blockedDetail, fix: 'Rescan from a different network, or check this item by hand.' };
-      else try { outcome = c.run(evidence); } catch (e) { outcome = { status: 'manual', detail: `This check stopped with an error: ${e.message}`, fix: 'Check this item by hand, and report the error to the scanner\'s maintainers.' }; }
+      else try { outcome = c.run(evidence, regions); } catch (e) { outcome = { status: 'manual', detail: `This check stopped with an error: ${e.message}`, fix: 'Check this item by hand, and report the error to the scanner\'s maintainers.' }; }
       return { id: c.id, area: c.area, title: c.title, fix: c.fix, rules: c.rules, ...outcome };
     });
 }
@@ -46,7 +56,7 @@ const countOf = (results) => Object.fromEntries(['fail', 'warn', 'manual', 'pass
 
 const BOT_CHECK = /just a moment\.\.\.|attention required|verif(y|ying) you are (a )?human|are you a robot|checking your browser|security check to access|access denied|cf-chl-|challenge-platform|_Incapsula_Resource|px-captcha|perimeterx|ddos protection by/i;
 
-// The stages a scan reports while it runs, in order. collect() reports the first six, the engine the last.
+// The stages a scan reports while it runs, in order. collect() reports the first seven, the engine the last.
 export const WEBSITE_STEPS = [
   'Open the site as a new visitor and record cookies and requests',
   'Test accessibility on the home page',
@@ -54,6 +64,7 @@ export const WEBSITE_STEPS = [
   'Test accessibility on up to 3 more pages',
   'Visit again with the Global Privacy Control signal on',
   'Visit again and click "reject all"',
+  'Read the legal pages, look for exposed files, and check email records',
   `Run the ${websiteChecks.length} website checks`,
 ];
 export const APP_STEPS = ['Read the project files and load the privacy policy', `Run the ${appChecks.length} app checks`];

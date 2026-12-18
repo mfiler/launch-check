@@ -9,35 +9,39 @@ import { hostOf, sameSite } from './domains.mjs';
 
 // Backup host lists for the Open Cookie Database. A host missing here is not seen as a tracker,
 // which is why every "no tracker" result says "known".
-const REPLAY_HOSTS = /(hotjar\.(com|io)|fullstory\.com|clarity\.ms|logrocket\.(io|com)|lr-ingest\.(io|com)|lr-in(-prod)?\.com|mouseflow\.com|smartlook\.(com|cloud)|quantummetric\.com|contentsquare\.net|inspectlet\.com|luckyorange\.(com|net)|posthog\.com|heapanalytics\.com|sessioncam\.com|decibelinsight\.net|glassboxdigital\.io)/i;
-const AD_HOSTS = /(doubleclick\.net|googleadservices\.com|googlesyndication\.com|google\.com\/(pagead|ccm|ads)|facebook\.net|facebook\.com\/tr|analytics\.tiktok\.com|px\.ads\.linkedin\.com|snap\.licdn\.com|bat\.bing\.com|ct\.pinterest\.com|alb\.reddit\.com|pixel-config\.reddit\.com|analytics\.twitter\.com|t\.co\/i\/adsct|ads-twitter\.com|tr\.snapchat\.com|amazon-adsystem\.com|q\.quora\.com|sp\.analytics\.yahoo\.com|criteo\.(com|net)|taboola\.com|outbrain\.com|adnxs\.com|adroll\.com|rubiconproject\.com|pubmatic\.com|openx\.net|casalemedia\.com|quantserve\.com|scorecardresearch\.com)/i;
-const ANALYTICS_HOSTS = /(google-analytics\.com|googletagmanager\.com|segment\.(io|com)|mixpanel\.com|amplitude\.com|heap\.io|kissmetrics\.(com|io)|chartbeat\.(com|net)|newrelic\.com\/.*\/events)/i;
-const TRACKER_HOSTS = new RegExp([REPLAY_HOSTS, AD_HOSTS, ANALYTICS_HOSTS].map((r) => r.source).join('|'), 'i');
-const TRACKER_COOKIES = /^(_ga|_gid|_gat|_gcl_|_fbp|_fbc|_hj|_clck|_clsk|_uet|_ttp|ajs_|mp_|_pin_|IDE$|NID$|__gads|_scid|_rdt_uuid|_tt_|personalization_id|_lr_|ph_)/;
+export const REPLAY_HOSTS = /(hotjar\.(com|io)|fullstory\.com|clarity\.ms|logrocket\.(io|com)|lr-ingest\.(io|com)|lr-in(-prod)?\.com|mouseflow\.com|smartlook\.(com|cloud)|quantummetric\.com|contentsquare\.net|inspectlet\.com|luckyorange\.(com|net)|posthog\.com|heapanalytics\.com|sessioncam\.com|decibelinsight\.net|glassboxdigital\.io)/i;
+export const AD_HOSTS = /(doubleclick\.net|googleadservices\.com|googlesyndication\.com|google\.com\/(pagead|ccm|ads)|facebook\.net|facebook\.com\/tr|analytics\.tiktok\.com|px\.ads\.linkedin\.com|snap\.licdn\.com|bat\.bing\.com|ct\.pinterest\.com|alb\.reddit\.com|pixel-config\.reddit\.com|analytics\.twitter\.com|t\.co\/i\/adsct|ads-twitter\.com|tr\.snapchat\.com|amazon-adsystem\.com|q\.quora\.com|sp\.analytics\.yahoo\.com|criteo\.(com|net)|taboola\.com|outbrain\.com|adnxs\.com|adroll\.com|rubiconproject\.com|pubmatic\.com|openx\.net|casalemedia\.com|quantserve\.com|scorecardresearch\.com)/i;
+export const ANALYTICS_HOSTS = /(google-analytics\.com|googletagmanager\.com|segment\.(io|com)|mixpanel\.com|amplitude\.com|heap\.io|kissmetrics\.(com|io)|chartbeat\.(com|net)|newrelic\.com\/.*\/events)/i;
+export const TRACKER_HOSTS = new RegExp([REPLAY_HOSTS, AD_HOSTS, ANALYTICS_HOSTS].map((r) => r.source).join('|'), 'i');
+export const TRACKER_COOKIES = /^(_ga|_gid|_gat|_gcl_|_fbp|_fbc|_hj|_clck|_clsk|_uet|_ttp|ajs_|mp_|_pin_|IDE$|NID$|__gads|_scid|_rdt_uuid|_tt_|personalization_id|_lr_|ph_)/;
 
 // Match on host and path only. Query strings often name other domains and cause false hits.
-const hostPath = (r) => { try { const u = new URL(r.url); return u.hostname + u.pathname; } catch { return ''; } };
+export const hostPath = (r) => { try { const u = new URL(r.url); return u.hostname + u.pathname; } catch { return ''; } };
 
 // A cookie is non-essential if the Open Cookie Database files it under analytics, marketing or
 // personalization, if its name matches a known tracker, or if a third party set it.
+// A third-party cookie the database files as functional or security (Cloudflare bot checks, Stripe
+// fraud checks), or one named as essential (Shopify's _shop_app_essential), is not tracking.
 const NON_ESSENTIAL = new Set(['Analytics', 'Marketing', 'Personalization']);
-const isTrackingCookie = (c, siteHost) => NON_ESSENTIAL.has(c.ocd?.category) || TRACKER_COOKIES.test(c.name) || !sameSite(c.domain, siteHost);
-const describeCookie = (c) => `cookie: ${c.name} (${c.ocd ? `${c.ocd.platform}, ${c.ocd.category}` : c.domain})`;
+const ESSENTIAL = new Set(['Functional', 'Security', 'Necessary']);
+export const isTrackingCookie = (c, siteHost) => NON_ESSENTIAL.has(c.ocd?.category) || TRACKER_COOKIES.test(c.name)
+  || (!sameSite(c.domain, siteHost) && !ESSENTIAL.has(c.ocd?.category) && !/essential/i.test(c.name));
+export const describeCookie = (c) => `cookie: ${c.name} (${c.ocd ? `${c.ocd.platform}, ${c.ocd.category}` : c.domain})`;
 
 // Downloading a tracker's code is not the same as sending it data. Only requests that are not plain
 // code or style files count as contact (Le Monde's banner fetched amplitude-4.2.1-min.gz.js, sending nothing).
-const sendsData = (r) => { try { return !/\.(m?js|css|woff2?|ttf|otf|map)$/i.test(new URL(r.url).pathname); } catch { return true; } };
-const trackerHosts = (reqs, re = TRACKER_HOSTS) => [...new Set(reqs.filter((r) => re.test(hostPath(r)) && sendsData(r)).map((r) => r.host))];
+export const sendsData = (r) => { try { return !/\.(m?js|css|woff2?|ttf|otf|map)$/i.test(new URL(r.url).pathname); } catch { return true; } };
+export const trackerHosts = (reqs, re = TRACKER_HOSTS) => [...new Set(reqs.filter((r) => re.test(hostPath(r)) && sendsData(r)).map((r) => r.host))];
 
 // Links that belong to the site itself: same-site addresses, or controls with no address (pop-ups).
 // A link to another company's page (Google's terms under reCAPTCHA) is not the site's own.
-const ownLinks = (ev) => ev.links.filter((l) => !l.href || !/^https?:/.test(l.href) || sameSite(hostOf(l.href), ev.siteHost));
-const list = (items, max = 6) => items.slice(0, max).join(', ') + (items.length > max ? `, and ${items.length - max} more` : '');
-const trackerNames = (hosts, cookies) => [...hosts, ...cookies.map((c) => `the ${c.name} cookie`)];
-const trackingBeforeConsent = (ev) => ({ hosts: trackerHosts(ev.requests), cookies: ev.cookies.filter((c) => isTrackingCookie(c, ev.siteHost)) });
+export const ownLinks = (ev) => ev.links.filter((l) => !l.href || !/^https?:/.test(l.href) || sameSite(hostOf(l.href), ev.siteHost));
+export const list = (items, max = 6) => items.slice(0, max).join(', ') + (items.length > max ? `, and ${items.length - max} more` : '');
+export const trackerNames = (hosts, cookies) => [...hosts, ...cookies.map((c) => `the ${c.name} cookie`)];
+export const trackingBeforeConsent = (ev) => ({ hosts: trackerHosts(ev.requests), cookies: ev.cookies.filter((c) => isTrackingCookie(c, ev.siteHost)) });
 
 // Keyword search over the privacy policy page, one check per legal regime.
-function policyTopicsCheck(id, title, rules, topics) {
+export function policyTopicsCheck(id, title, rules, topics) {
   return {
     id, area: 'Legal pages', title, rules,
     fix: 'Add a section to the privacy policy for each missing topic, or confirm the policy covers it in other words.',
@@ -57,10 +61,10 @@ function policyTopicsCheck(id, title, rules, topics) {
 
 const MANUAL_REJECT = 'In a private browser window, click "reject", reload the page, and check the developer tools Network tab for analytics or ad requests.';
 
-const NOT_FOUND = /\b(404|page not found|not be found|was not found|could not be found|page (doesn.t|does not) exist|no longer available)\b/i;
+export const NOT_FOUND = /\b(404|page not found|not be found|was not found|could not be found|page (doesn.t|does not) exist|no longer available)\b/i;
 
-const EU_COOKIE ={ region: 'EU', law: 'ePrivacy Directive', cite: 'Art. 5(3)' };
-const UK_COOKIE = { region: 'UK', law: 'PECR', cite: 'Reg. 6' };
+export const EU_COOKIE ={ region: 'EU', law: 'ePrivacy Directive', cite: 'Art. 5(3)' };
+export const UK_COOKIE = { region: 'UK', law: 'PECR', cite: 'Reg. 6' };
 
 export const checks = [
   {
@@ -81,10 +85,20 @@ export const checks = [
     area: 'Cookies and consent',
     title: 'No tracking before the visitor agrees',
     fix: 'Set the consent tool or tag manager to load trackers, and set their cookies, only after the visitor clicks accept.',
-    rules: [EU_COOKIE, UK_COOKIE],
-    run: (ev) => {
+    rules: [EU_COOKIE, { ...UK_COOKIE, cite: 'Reg. 6, as amended by the Data (Use and Access) Act 2025' }],
+    run: (ev, regions = []) => {
       const { hosts, cookies } = trackingBeforeConsent(ev);
       if (!hosts.length && !cookies.length) return { status: 'pass', detail: 'While the page loaded and scrolled, before any click, it contacted no known tracker and set no tracking cookie.' };
+      // Since 5 February 2026 UK law lets a site set its own statistics cookies without consent if
+      // visitors are told and can opt out. Advertising, replay and third-party cookies still need consent.
+      const statsOnly = !trackerHosts(ev.requests, AD_HOSTS).length && !trackerHosts(ev.requests, REPLAY_HOSTS).length
+        && cookies.every((c) => sameSite(c.domain, ev.siteHost) && (c.ocd?.category === 'Analytics' || /^(_ga|_gid|_gat)/.test(c.name)));
+      if (statsOnly && regions.includes('UK') && !regions.includes('EU') && !regions.includes('ALL')) return {
+        status: 'warn',
+        detail: `Before any click the page set only statistics cookies (${list(cookies.map((c) => c.name))}). UK law has allowed this without consent since February 2026, but only if visitors are told and can opt out, and only if the analytics provider does not use the data for its own purposes.`,
+        fix: 'Tell visitors about these statistics cookies and give them a way to switch them off, or ask for consent first. Check that the analytics provider acts only as your processor.',
+        evidence: cookies.map(describeCookie),
+      };
       return {
         // A cookie on the device is what Art. 5(3) forbids. A request alone may only load a script.
         status: cookies.length ? 'fail' : 'warn',
@@ -241,14 +255,16 @@ export const checks = [
     area: 'Cookies and consent',
     title: "Session-replay and ad pixels wait for the visitor's choice",
     fix: 'Load session-replay tools and ad pixels only after the visitor sees a notice and agrees. Ask a lawyer about exposure under the California Invasion of Privacy Act.',
-    rules: [{ region: 'US-CA', law: 'California Invasion of Privacy Act (wiretap and pen-register suits)', cite: 'Cal. Penal Code 631, 638.51' }],
+    // SB 690 (signed 30 September 2026) leaves only the Attorney General able to sue under 638.51 for
+    // website and app conduct. Private wiretap suits under 631 and 632 continue.
+    rules: [{ region: 'US-CA', law: 'California Invasion of Privacy Act (private wiretap suits; pen-register claims now only by the Attorney General)', cite: 'Cal. Penal Code 631, 632, 638.51; SB 690 (2026)' }],
     run: (ev) => {
       const hosts = [...new Set([...trackerHosts(ev.requests, REPLAY_HOSTS), ...trackerHosts(ev.requests, AD_HOSTS)])];
       if (!hosts.length) return { status: 'pass', detail: 'No known session-replay tool or ad pixel loads before the visitor clicks anything.' };
       const replay = hosts.filter((h) => REPLAY_HOSTS.test(h));
       return {
         status: 'warn',
-        detail: `${hosts.length} pixel host(s) load before the visitor clicks anything${replay.length ? `, including ${replay.length} session-replay tool(s) that record what visitors type and click` : ''}. ${ev.banner.found ? 'A banner is shown, but the pixels load before the visitor answers it.' : 'No notice or banner was found.'} California wiretap and pen-register claims (Penal Code 631, 638.51) target this pattern.`,
+        detail: `${hosts.length} pixel host(s) load before the visitor clicks anything${replay.length ? `, including ${replay.length} session-replay tool(s) that record what visitors type and click` : ''}. ${ev.banner.found ? 'A banner is shown, but the pixels load before the visitor answers it.' : 'No notice or banner was found.'} California wiretap class actions (Penal Code 631) target this pattern, and the Attorney General can bring pen-register claims (638.51).`,
         fix: `Load these only after the visitor sees a notice and agrees: ${list(hosts)}. Ask a lawyer about exposure under the California Invasion of Privacy Act.`,
         evidence: hosts,
       };
@@ -271,6 +287,7 @@ export const checks = [
     fix: 'Fix each problem under "What the scan saw"; each one links to instructions. Then test the site with only a keyboard and with a screen reader, since automated tests cover only part of WCAG.',
     rules: [
       { region: 'US', law: 'ADA Title III (courts apply WCAG)', cite: '42 U.S.C. 12182' },
+      { region: 'US-CA', law: 'Unruh Civil Rights Act (at least $4,000 per violation)', cite: 'Cal. Civ. Code 51, 52' },
       { region: 'EU', law: 'European Accessibility Act', cite: 'Directive (EU) 2019/882, EN 301 549' },
       { region: 'UK', law: 'Equality Act 2010', cite: 's. 20, 29' },
     ],
@@ -336,11 +353,12 @@ export const checks = [
     area: 'Cookies and consent',
     title: 'Video pages do not send views to the Meta pixel',
     fix: 'Remove the Meta pixel from pages with video, or get the visitor\'s separate written consent before it receives video page views. Ask a lawyer about the Video Privacy Protection Act.',
-    rules: [{ region: 'US', law: 'Video Privacy Protection Act (class actions over pixels on video pages)', cite: '18 U.S.C. 2710' }],
+    // Salazar v. Paramount Global (U.S., 9 December 2026): any subscriber, even to a free newsletter, can sue.
+    rules: [{ region: 'US', law: 'Video Privacy Protection Act (class actions over pixels on video pages)', cite: '18 U.S.C. 2710; Salazar v. Paramount Global (2026)' }],
     run: (ev) => {
       const video = /<video[\s>]|youtube(-nocookie)?\.com\/(embed|watch)|youtu\.be\/|player\.vimeo\.com|fast\.wistia|wistia\.(com|net)\/embed|jwplayer|jwpcdn|brightcove|vidyard|loom\.com\/embed|dailymotion\.com\/embed|muxcdn|stream\.mux\.com/i.test(ev.html ?? '');
       const meta = ev.requests.some((r) => /connect\.facebook\.net|facebook\.com\/tr/i.test(r.url));
-      if (video && meta) return { status: 'warn', detail: 'The home page has a video player and loads the Meta pixel. Class actions under the Video Privacy Protection Act claim this setup tells Meta which videos a visitor watched.' };
+      if (video && meta) return { status: 'warn', detail: 'The home page has a video player and loads the Meta pixel. Class actions under the Video Privacy Protection Act claim this setup tells Meta which videos a visitor watched. Since December 2026 the Supreme Court lets anyone who subscribes to the site, even to a free newsletter, bring that claim.' };
       return { status: 'pass', detail: video ? 'The page has a video player, but the Meta pixel does not load.' : 'The home page has no video player.' };
     },
   },

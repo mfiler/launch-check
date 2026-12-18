@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { detectPlatform } from './platforms.mjs';
 import { loadCookieDb } from './cookie-db.mjs';
 import { hostOf, sameSite, WIDGET_VENDORS } from './domains.mjs';
+import { probe, readDns, readForms, recordBodies, visitPages } from './collect-extra.mjs';
 
 const require = createRequire(import.meta.url);
 const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
@@ -29,11 +30,14 @@ export async function collect(url, onStep = () => {}) {
     const page = await context.newPage();
     const requests = [];
     page.on('request', (r) => requests.push({ url: r.url(), host: safeHost(r.url()), type: r.resourceType() }));
+    let siteHost = safeHost(url);
+    const bodies = recordBodies(page, () => siteHost);
 
     const response = await page.goto(url, { waitUntil: 'load', timeout: 45000 });
     await page.waitForTimeout(4000); // let tag managers and consent scripts fire
 
     const finalUrl = page.url();
+    siteHost = safeHost(finalUrl);
     const title = await page.title().catch(() => '');
     const headers = response ? await response.allHeaders() : {};
     const html = (await page.content()).slice(0, 500000);
@@ -56,6 +60,8 @@ export async function collect(url, onStep = () => {}) {
       els.map((el) => ({ text: (el.innerText || el.getAttribute('aria-label') || '').trim().slice(0, 120), href: el.href || null }))
         .filter((l) => l.text || l.href),
     );
+    const pageText = (await page.innerText('body').catch(() => '')).slice(0, 200000);
+    const forms = await readForms(page).catch(() => []);
 
     onStep(1);
     const axePages = [{ url: finalUrl, violations: await runAxe(page) }];
@@ -98,6 +104,9 @@ export async function collect(url, onStep = () => {}) {
     const gpc = await requestsWithGpc(browser, finalUrl);
     onStep(5);
     const rejectTest = await rejectAndReload(browser, finalUrl);
+    onStep(6);
+    const pages = await visitPages(context, links, finalUrl, [privacyPolicy?.url]);
+    const [probes, dns] = await Promise.all([probe(new URL(finalUrl).origin, bodies.scripts), readDns(siteHost)]);
     const label = (c) => ({ ...c, ocd: cookieDb.cookie(c.name) });
 
     return {
@@ -107,6 +116,7 @@ export async function collect(url, onStep = () => {}) {
       rejectTest: rejectTest.cookiesAfter ? { ...rejectTest, cookiesAfter: rejectTest.cookiesAfter.map(label) } : rejectTest,
       cookieDb: { available: cookieDb.available, entries: cookieDb.entries ?? 0 },
       axe: mergeAxe(axePages),
+      pageText, forms, pages, scripts: bodies.scripts, json: bodies.json, probes, dns,
     };
   } finally {
     await browser.close();

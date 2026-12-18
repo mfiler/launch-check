@@ -23,7 +23,7 @@ Preconditions:
 Steps:
 
 - **Open the App tab.** Step: `{"do":"click","role":"tab","name":"App"}`. The "Folder on this computer" field appears.
-- **Scan by path with `~`.** Steps: `{"do":"fill","label":"Folder on this computer","value":"~/<path-to-repo-from-home>/test/bad-app"}`, then `{"do":"click","role":"button","name":"Scan folder"}`, then `{"do":"waitFor","text":"Finished scanning BadApp","timeout":120000}`. Expect the result line `7 to fix, 2 to review, 6 to check by hand, 3 with no issue` with default regions, and the link `Open the report for BadApp`.
+- **Scan by path with `~`.** Steps: `{"do":"fill","label":"Folder on this computer","value":"~/<path-to-repo-from-home>/test/bad-app"}`, then `{"do":"click","role":"button","name":"Scan folder"}`, then `{"do":"waitFor","text":"Finished scanning BadApp","timeout":120000}`. Expect the result line `8 to fix, 6 to review, 19 to check by hand, 187 with no issue` with default regions, and the link `Open the report for BadApp`.
 - **Missing folder.** Fill a path that does not exist and choose "Scan folder". Expect the error `Scan failed: That folder does not exist on this computer. Paste the full path, like /Users/you/code/my-app`.
 - **Upload.** Steps: `{"do":"upload","label":"Upload the project folder","path":"{repo}/test/bad-app"}`, then `{"do":"click","role":"button","name":"Upload and scan"}`. Wait for a second `Open the report for BadApp` link, or run upload on a fresh page and wait for `Finished scanning BadApp`.
 - **Upload cleanup side effect.** After the upload scan, `$TMPDIR/privacy-scanner-verify/<id>/uploads/` is empty.
