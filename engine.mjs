@@ -82,10 +82,34 @@ export async function scanWebsite(url, regions = DEFAULT_REGIONS, onStep = () =>
   return { kind: 'website', url: evidence.finalUrl, name: new URL(evidence.finalUrl).hostname, platform: evidence.platform, blocked, httpStatus: evidence.status, scannedAt: new Date().toISOString(), regions, counts: countOf(results), results };
 }
 
+// For each store, how many of its known rejection reasons the scan settled. Never a chance of approval:
+// no public data links these checks to approval rates.
+export function storeReadiness(results) {
+  return Object.keys(STORES).map((store) => {
+    const rs = results.filter((r) => r.rules.some((x) => x.region === store));
+    const count = (...statuses) => rs.filter((r) => statuses.includes(r.status)).length;
+    return { store, total: rs.length, noIssue: count('pass'), problems: count('fail', 'warn'), needPerson: count('manual') };
+  }).filter((s) => s.total);
+}
+
+const isMobile = (framework) => !!framework && framework !== 'Unknown';
+
 export async function scanProject(dir, regions = DEFAULT_REGIONS, onStep = () => {}) {
   onStep(0);
   const evidence = await collectProject(dir);
   onStep(1);
   const results = runChecks(appChecks, evidence, regions, null);
-  return { kind: 'app', url: null, name: evidence.appName, framework: evidence.framework, blocked: false, scannedAt: new Date().toISOString(), regions, counts: countOf(results), results };
+  return { kind: 'app', url: null, name: evidence.appName, framework: evidence.framework, blocked: false, scannedAt: new Date().toISOString(), regions, counts: countOf(results), stores: isMobile(evidence.framework) ? storeReadiness(results) : [], results };
+}
+
+// A web project's code and its live site in one report. Each finding says where it was found.
+export async function scanCombined(dir, url, regions = DEFAULT_REGIONS, onStep = () => {}) {
+  const code = await scanProject(dir, regions, (i) => onStep(i));
+  const site = await scanWebsite(url, regions, (i) => onStep(APP_STEPS.length + i));
+  const results = [...code.results.map((r) => ({ ...r, source: 'code' })), ...site.results.map((r) => ({ ...r, source: 'site' }))];
+  return {
+    kind: 'combined', url: site.url, name: code.name || site.name, framework: code.framework, platform: site.platform,
+    blocked: false, siteBlocked: site.blocked, httpStatus: site.httpStatus, scannedAt: new Date().toISOString(), regions,
+    counts: countOf(results), stores: code.stores, results,
+  };
 }

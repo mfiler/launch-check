@@ -123,7 +123,8 @@ function walk(root) {
       const full = join(dir, name);
       const st = statSync(full, { throwIfNoEntry: false });
       if (!st) continue;
-      if (st.isDirectory()) visit(full);
+      // Claude Code and git keep whole copies of the project in worktree folders.
+      if (st.isDirectory()) { if (!(name === 'worktrees' && /(^|[\\/])\.(claude|git)$/.test(dir))) visit(full); }
       else if (st.size < 1_000_000 && TEXT_EXT.test(name)) out.push(relative(root, full).split(sep).join('/'));
     }
   };

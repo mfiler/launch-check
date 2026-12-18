@@ -1,5 +1,6 @@
 // One site:   node scan.mjs <url> [--json report.json] [--regions US,US-CA,UK,EU | all]
 // An app:     node scan.mjs --project path/to/app-source [--html report.html]
+// Code + site: node scan.mjs --project path/to/web-project --url https://example.com
 // Many sites: node scan.mjs --sites sites.txt [--out reports] [--regions ...]
 // Weekly re-scans: node scan.mjs --sites sites.txt --history history
 //   writes history/<date_time>/ and lists what changed since the newest earlier folder.
@@ -7,7 +8,7 @@
 //   sites.txt has one URL per line. Blank lines and lines starting with # are skipped.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DISCLAIMER, parseRegions, regionName, scanProject, scanWebsite } from './engine.mjs';
+import { DISCLAIMER, parseRegions, regionName, scanCombined, scanProject, scanWebsite } from './engine.mjs';
 import { describe, diffReports, isBad, loadPrevious, previousRunDir, runFolderName } from './changes.mjs';
 import { loadBranding, renderIndex, renderSiteReport, ruleList } from './report.mjs';
 
@@ -28,11 +29,13 @@ function printReport(report) {
   console.log(`Regions: ${regions.map(regionName).join(', ')}.${report.kind === 'website' ? " Scanned from this computer's network. Many sites change cookies and banners by visitor location, so results are valid only for visitors where this computer is." : ''}\n`);
   const { fail, warn, manual, pass } = report.counts;
   console.log(`Summary: ${fail} to fix, ${warn} to review, ${manual} to check by hand, ${pass} with no issue found\n`);
+  for (const s of report.stores ?? []) console.log(`${s.store}: ${s.total} known rejection reasons checked. ${s.noIssue} with no issue, ${s.problems} to fix or review, ${s.needPerson} need a person. This is a count, not a chance of approval.`);
+  if (report.stores?.length) console.log('');
   for (const region of [...new Set(report.results.flatMap((r) => r.rules.map((x) => x.region)))]) {
     console.log(`== ${regionName(region)} ==`);
     for (const r of report.results.filter((x) => x.rules.some((y) => y.region === region))) {
       const laws = r.rules.filter((y) => y.region === region).map((y) => `${y.law} ${y.cite}`).join('; ');
-      console.log(`  ${ICON[r.status]} ${r.title}  [${laws}]`);
+      console.log(`  ${ICON[r.status]} ${r.source ? `(${r.source === 'code' ? 'code' : 'live site'}) ` : ''}${r.title}  [${laws}]`);
     }
     console.log('');
   }
@@ -104,9 +107,9 @@ if (sitesFile) {
   process.exitCode = rows.some((r) => r.error || r.report.counts.fail || r.report.changes?.some(isBad)) ? 1 : 0;
 } else {
   const project = flag('--project');
-  const url = args[0]?.startsWith('--') ? null : args[0];
-  if (!url && !project) { console.error('Usage: node scan.mjs <url> [--json report.json] [--regions US,US-CA,UK,EU | all]\n       node scan.mjs --project <app source folder>\n       node scan.mjs --sites sites.txt [--out reports | --history history]'); process.exit(2); }
-  const report = project ? await scanProject(project, regions) : await scanOne(url);
+  const url = flag('--url') ?? (args[0]?.startsWith('--') ? null : args[0]);
+  if (!url && !project) { console.error('Usage: node scan.mjs <url> [--json report.json] [--regions US,US-CA,UK,EU | all]\n       node scan.mjs --project <app source folder> [--url https://the-live-site]\n       node scan.mjs --sites sites.txt [--out reports | --history history]'); process.exit(2); }
+  const report = project && url ? await scanCombined(project, url, regions) : project ? await scanProject(project, regions) : await scanOne(url);
   printReport(report);
   const jsonPath = flag('--json');
   if (jsonPath) { writeFileSync(jsonPath, toJson(report)); console.log(`\nJSON report written to ${jsonPath}`); }

@@ -115,6 +115,9 @@ tbody th { font-weight: 600; overflow-wrap: break-word; min-width: 9ch; }
     <label for="folder">Folder on this computer</label>
     <input type="text" id="folder" placeholder="/Users/you/code/my-app">
     <p class="hint">Best option. The scan can then tell which files git tracks, which matters for leaked secrets.</p>
+    <label for="folder-site">Live website for this code (optional)</label>
+    <input type="url" id="folder-site" placeholder="https://www.example.com">
+    <p class="hint">For a web project, add its live address to get one report covering the code and the site.</p>
     <button class="primary" type="submit">Scan folder</button>
   </form>
   <p class="or">or</p>
@@ -481,7 +484,7 @@ async function run(endpoint, body, label) {
 }
 
 $('form-site').addEventListener('submit', (e) => { e.preventDefault(); run('/api/scan-website', { url: $('url').value }, `Scanning ${$('url').value}`); });
-$('form-folder').addEventListener('submit', (e) => { e.preventDefault(); run('/api/scan-folder', { path: $('folder').value.trim() }, 'Scanning the folder'); });
+$('form-folder').addEventListener('submit', (e) => { e.preventDefault(); run('/api/scan-folder', { path: $('folder').value.trim(), site: $('folder-site').value.trim() || undefined }, $('folder-site').value.trim() ? 'Scanning the folder and the live site' : 'Scanning the folder'); });
 
 const SKIP = /(^|\/)(node_modules|\.git|Pods|build|dist|web-build|\.expo|\.next|\.gradle|DerivedData|coverage|vendor)\//;
 const TEXT = /\.(js|jsx|ts|tsx|mjs|cjs|json|swift|m|mm|h|kt|kts|java|dart|gradle|xml|plist|xcprivacy|sql|rules|html|md|yml|yaml|toml|env|properties|txt)$|(^|\/)\.env[^/]*$/i;

@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node
 import { basename, join, normalize, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { APP_STEPS, DISCLAIMER, JURISDICTIONS, parseRegions, scanProject, scanWebsite, WEBSITE_STEPS } from './engine.mjs';
+import { APP_STEPS, DISCLAIMER, JURISDICTIONS, parseRegions, scanCombined, scanProject, scanWebsite, WEBSITE_STEPS } from './engine.mjs';
 import { renderHistory, renderIndex, renderSiteReport } from './report.mjs';
 import { isBad } from './changes.mjs';
 import { expandFolder, isFolder, openWorkspace, stampOf, targetLabel } from './workspace.mjs';
@@ -77,7 +77,7 @@ async function quickScan(progressId, label, kind, scan) {
   const tracked = /^[0-9a-f-]{36}$/.test(progressId ?? '');
   if (tracked) quickProgress.set(progressId, p);
   try {
-    return await enqueue(() => { startProgress(p, kind === 'website' ? WEBSITE_STEPS : APP_STEPS); return scan(onStep(p)); });
+    return await enqueue(() => { startProgress(p, kind === 'website' ? WEBSITE_STEPS : kind === 'combined' ? [...APP_STEPS, ...WEBSITE_STEPS] : APP_STEPS); return scan(onStep(p)); });
   } finally {
     if (tracked) quickProgress.delete(progressId);
   }
@@ -165,11 +165,18 @@ const routes = [
     send(res, 200, saveReport(report));
   }],
   ['POST', '/api/scan-folder', async (req, res) => {
-    const { path: typed, regions, progressId } = await readBody(req, 100_000);
+    const { path: typed, site, regions, progressId } = await readBody(req, 100_000);
     const path = typed && expandFolder(typed);
     if (!path || !isFolder(path)) return send(res, 400, { error: 'That folder does not exist on this computer. Paste the full path, like /Users/you/code/my-app' });
+    let live = null;
+    if (site) {
+      try { live = new URL(site); } catch { return send(res, 400, { error: 'Enter the live site as a full web address, starting with https://, or leave it empty.' }); }
+      if (!/^https?:$/.test(live.protocol)) return send(res, 400, { error: 'Only http and https addresses can be scanned.' });
+    }
     const chosen = parseRegions(regions?.join(','));
-    const report = await quickScan(progressId, basename(path), 'app', (step) => scanProject(path, chosen, step));
+    const report = live
+      ? await quickScan(progressId, basename(path), 'combined', (step) => scanCombined(path, live.href, chosen, step))
+      : await quickScan(progressId, basename(path), 'app', (step) => scanProject(path, chosen, step));
     send(res, 200, saveReport(report));
   }],
   ['POST', '/api/scan-upload', async (req, res) => {

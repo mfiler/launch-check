@@ -91,10 +91,13 @@ function groupByPlace(results) {
 
 const evidenceList = (r) => (r.evidence?.length ? `<details><summary>What the scan saw (${r.evidence.length})</summary><ul>${r.evidence.map((e) => `<li>${linkify(e)}</li>`).join('')}</ul></details>` : '');
 
+const SOURCE = { code: 'The source code', site: 'The live website' };
+
 function findingView(r, n) {
   return `<article class="finding" id="finding-${n}" aria-labelledby="finding-${n}-title">
   <h4 id="finding-${n}-title"><span class="num">${n}.</span> ${esc(r.title)}</h4>
   <dl>
+    ${r.source ? `<dt>Found in</dt><dd>${SOURCE[r.source]}</dd>` : ''}
     <dt>${r.status === 'manual' ? 'Open question' : 'What is wrong'}</dt><dd>${esc(r.detail)}</dd>
     <dt>Rule</dt><dd>${esc(ruleList(r.rules))}</dd>
     <dt>${r.status === 'manual' ? 'What to do' : 'How to fix'}</dt><dd>${esc(r.fix)}</dd>
@@ -103,11 +106,13 @@ function findingView(r, n) {
 </article>`;
 }
 
-const passView = (r) => `<li><strong>${esc(r.title)}.</strong> ${esc(r.detail)} <span class="laws">Rule: ${esc(ruleList(r.rules))}.</span>${evidenceList(r)}</li>`;
+const passView = (r) => `<li>${r.source ? `<span class="laws">${r.source === 'code' ? 'Code' : 'Live site'}:</span> ` : ''}<strong>${esc(r.title)}.</strong> ${esc(r.detail)} <span class="laws">Rule: ${esc(ruleList(r.rules))}.</span>${evidenceList(r)}</li>`;
 
 export function renderSiteReport(report, branding, disclaimer) {
   const host = report.name;
   const isApp = report.kind === 'app';
+  const isCombined = report.kind === 'combined';
+  const hasStores = isApp || (isCombined && report.stores?.length);
   const date = report.scannedAt.slice(0, 10);
   let n = 0;
   const sections = ORDER.filter((s) => report.counts[s]).map((s) => {
@@ -129,22 +134,41 @@ ${groups}
 <tbody>${ORDER.map((s) => `<tr><th scope="row">${report.counts[s] ? `<a href="#${s}">${SECTION[s][0]}</a>` : SECTION[s][0]}</th><td class="${report.counts[s] && s !== 'pass' ? s : ''}">${report.counts[s]}</td><td>${SECTION[s][1]}</td></tr>`).join('')}</tbody>
 </table>`;
 
-  const what = isApp ? `${esc(host)} (${esc(report.framework)} project)` : `<a href="${esc(report.url)}">${esc(host)}</a>`;
+  const project = `${esc(host)} (${esc(report.framework === 'Unknown' ? 'web' : report.framework)} project)`;
+  const site = `<a href="${esc(report.url)}">${esc(isCombined ? new URL(report.url).hostname : host)}</a>`;
   const facts = `<dl class="facts">
-  <dt>${isApp ? 'App' : 'Website'}</dt><dd>${what}</dd>
+  ${isApp ? `<dt>App</dt><dd>${project}</dd>` : isCombined ? `<dt>Code</dt><dd>${project}</dd><dt>Website</dt><dd>${site}</dd>` : `<dt>Website</dt><dd>${site}</dd>`}
   <dt>Scanned</dt><dd>${date}</dd>
-  <dt>Rules for</dt><dd>${esc(regionList(report.regions))}${isApp ? ', App Store, Google Play' : ''}</dd>
+  <dt>Rules for</dt><dd>${esc(regionList(report.regions))}${hasStores ? ', App Store, Google Play' : ''}</dd>
   ${!isApp && report.platform ? `<dt>Runs on</dt><dd>${esc(report.platform)}</dd>` : ''}
 </dl>`;
-  const body = `${header(branding, isApp ? 'App launch check: privacy, security, store rules and law' : 'Website launch check: privacy, security, accessibility and law', '')}
+  const CODE_HOW = 'The scan read the source code and settings. It did not run the code, so anything decided at run time, such as what a server sends, needs a person to confirm.';
+  const SITE_HOW = 'The scan opened the site four times from one location: as a visitor who clicks nothing, with the Global Privacy Control signal on, as a visitor who clicks “reject all”, and on the privacy policy page. It checked accessibility on the home page and up to three more pages. Many sites show different banners and trackers depending on where the visitor is, so results apply to visitors where the scan ran.';
+  const heading = isApp ? 'App launch check: privacy, security, store rules and law'
+    : isCombined ? 'Launch check of the code and the live site: privacy, security, accessibility and law'
+    : 'Website launch check: privacy, security, accessibility and law';
+  const blockedNote = report.blocked ? `<p class="blocked">The site blocked the automated scan (HTTP ${esc(report.httpStatus)}), so nothing below was checked. Rerun the scan from a different network, or check these items by hand.</p>`
+    : report.siteBlocked ? `<p class="blocked">The live site blocked the automated scan (HTTP ${esc(report.httpStatus)}), so only the code was checked. Website findings below are marked "check by hand".</p>` : '';
+  const body = `${header(branding, heading, '')}
 ${facts}
-${report.blocked ? `<p class="blocked">The site blocked the automated scan (HTTP ${esc(report.httpStatus)}), so nothing below was checked. Rerun the scan from a different network, or check these items by hand.</p>` : ''}
+${blockedNote}
 ${summary}
+${hasStores && report.stores?.length ? storesSection(report.stores) : ''}
 ${changesSection(report)}
 <h2>How this scan worked</h2>
-<p class="where">${isApp ? 'The scan read the app’s source code and settings. It did not run the app, so anything decided at run time, such as what a server sends, needs a person to confirm.' : 'The scan opened the site four times from one location: as a visitor who clicks nothing, with the Global Privacy Control signal on, as a visitor who clicks “reject all”, and on the privacy policy page. It checked accessibility on the home page and up to three more pages. Many sites show different banners and trackers depending on where the visitor is, so results apply to visitors where the scan ran.'}</p>
+<p class="where">${isApp ? CODE_HOW : isCombined ? `${CODE_HOW} ${SITE_HOW} Each finding says whether it came from the code or the live site.` : SITE_HOW}</p>
 ${sections}`;
   return page(`Findings for ${esc(host)}, ${date}`, body, disclaimer);
+}
+
+// Counts of known rejection reasons per store. A count, never a chance of approval.
+function storesSection(stores) {
+  return `<table class="stores">
+<caption>App store readiness</caption>
+<thead><tr><th scope="col">Store</th><th scope="col">Known rejection reasons checked</th><th scope="col">No issue found</th><th scope="col">To fix or review</th><th scope="col">Need a person</th></tr></thead>
+<tbody>${stores.map((s) => `<tr><th scope="row">${esc(s.store)}</th><td>${s.total}</td><td>${s.noIssue}</td><td class="${s.problems ? 'warn' : ''}">${s.problems}</td><td class="${s.needPerson ? 'manual' : ''}">${s.needPerson}</td></tr>`).join('')}</tbody>
+</table>
+<p class="where">Store review is done by people, so these counts are not a chance of approval. They show how many of the rejection reasons the scan knows about it found nothing on, and which ones need fixing or a person's check before you submit.</p>`;
 }
 
 function changesSection(report) {
@@ -253,7 +277,8 @@ table { width: 100%; border-collapse: collapse; font-size: 15px; }
 caption { text-align: left; font-weight: 600; font-size: 17px; margin-bottom: 6px; }
 th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 thead th { color: var(--muted); font-weight: 600; font-size: 14px; border-bottom: 2px solid var(--line); }
-.summary td:nth-child(2) { font-variant-numeric: tabular-nums; font-weight: 600; }
+.summary td:nth-child(2), .stores td { font-variant-numeric: tabular-nums; font-weight: 600; }
+.stores { margin-top: 24px; }
 td.fail { color: var(--fail); font-weight: 700; } td.warn { color: var(--warn); font-weight: 700; } td.manual { color: var(--manual); font-weight: 700; }
 .scroll { overflow-x: auto; }
 .notice { margin-top: 48px; border-top: 2px solid var(--ink); padding-top: 12px; color: var(--muted); font-size: 14px; }
