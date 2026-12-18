@@ -150,6 +150,7 @@ service cloud.firestore { match /databases/{database}/documents {
 
   // ---------- API auth
   c('code-api-auth', 'write route with no session warns when the app has login', { 'app/api/notes/route.ts': "export async function POST(req) { const b = await req.json(); await prisma.note.create({ data: { text: b.text } }); }", 'lib/auth.ts': "export const s = () => getServerSession();" }, 'warn'),
+  c('code-api-auth', 'false alarm: job route guarded by a shared cron secret passes', { 'app/api/send-push/route.ts': "export async function POST(req) { if (req.headers.get('x-cron-secret') !== process.env.CRON_SECRET) return new Response(null, { status: 401 }); await prisma.note.update({ where: { id: 1 }, data: { sent: true } }); }", 'lib/auth.ts': "export const s = () => getServerSession();" }, 'pass'),
   c('code-api-auth', 'write route that reads the session passes', { 'app/api/notes/route.ts': "export async function POST(req) { const session = await getServerSession(); await prisma.note.create({ data: { text: 'x', userId: session.user.id } }); }" }, 'pass'),
   c('code-api-auth', 'false alarm: public waitlist route passes', { 'app/api/waitlist/route.ts': "export async function POST(req) { await prisma.lead.create({ data: { email } }); }", 'lib/auth.ts': "export const s = () => getServerSession();" }, 'pass'),
 
@@ -253,6 +254,7 @@ service cloud.firestore { match /databases/{database}/documents {
 
   // ---------- secret compare
   c('code-secret-compare', '=== on an API key warns', { 'app/api/cron/route.ts': "export async function GET(req) { if (req.headers.get('x-api-key') !== process.env.API_KEY) return new Response(null, { status: 401 }); }" }, 'warn'),
+  c('code-secret-compare', 'false alarm: typeof check on a password field passes', { 'app/api/login/route.ts': "export async function POST(req) { const body = await req.json(); const password = typeof body.password === 'string' ? body.password : ''; return Response.json({ ok: !!password }); }" }, 'pass'),
   c('code-secret-compare', 'timingSafeEqual passes', { 'app/api/cron/route.ts': "import { timingSafeEqual } from 'crypto';\nexport async function GET(req) { if (!timingSafeEqual(a, b)) return new Response(null, { status: 401 }); }" }, 'pass'),
 
   // ---------- Math.random
@@ -331,6 +333,7 @@ service cloud.firestore { match /databases/{database}/documents {
 
   // ---------- webhook signature
   c('code-webhook-signature', 'Stripe webhook without verification fails', { 'app/api/webhooks/stripe/route.ts': "export async function POST(req) { const event = await req.json(); if (event.type === 'checkout.session.completed') await grant(event.data.object); }" }, 'fail'),
+  c('code-webhook-signature', 'false alarm: Shippo webhook checks a secret token in its URL', { 'app/api/shippo-webhook/route.ts': "export async function POST(req) { const url = new URL(req.url); if (url.searchParams.get('token') !== process.env.SHIPPO_WEBHOOK_TOKEN) return new Response(null, { status: 401 }); const e = await req.json(); return Response.json({ got: e.event }); }" }, 'pass'),
   c('code-webhook-signature', 'constructEvent on the raw body passes', { 'app/api/webhooks/stripe/route.ts': "export async function POST(req) { const body = await req.text(); const event = stripe.webhooks.constructEvent(body, sig, secret); if (event.type === 'checkout.session.completed') {} }" }, 'pass'),
 
   // ---------- webhook replay
@@ -408,6 +411,8 @@ service cloud.firestore { match /databases/{database}/documents {
 
   // ---------- fail open
   c('code-fail-open', 'catch calls next() after token check warns', { 'server/auth.js': "const express = require('express');\nfunction requireUser(req, res, next) { try { req.user = jwt.verify(token, k, { algorithms: ['HS256'] }); next(); } catch (e) { next(); } }" }, 'warn'),
+  c('code-fail-open', 'false alarm: step-up helper returns true (deny) when the token is unreadable', { 'app/api/ship/route.ts': "async function needsStepUp(token) { try { const claims = JSON.parse(atob(token.split('.')[1])); return claims.aal !== 'aal2'; } catch { return true; } }\nexport async function POST(req) { if (await needsStepUp(req.headers.get('authorization'))) return new Response(null, { status: 403 }); }" }, 'pass'),
+  c('code-fail-open', 'false alarm: helper named missing2fa returns true (deny) on a bad token', { 'app/api/ship/route.ts': "async function missing2fa(token) { try { const claims = JSON.parse(atob(token.split('.')[1])); return claims.aal !== 'aal2'; } catch { return true; } }\nexport async function POST(req) { if (await missing2fa(req.headers.get('authorization'))) return new Response(null, { status: 403 }); }" }, 'pass'),
   c('code-fail-open', 'catch returns 401 passes', { 'server/auth.js': "const express = require('express');\nfunction requireUser(req, res, next) { try { req.user = jwt.verify(token, k, { algorithms: ['HS256'] }); next(); } catch (e) { return res.status(401).end(); } }" }, 'pass'),
 
   // ---------- prompt injection

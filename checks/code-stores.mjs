@@ -972,7 +972,7 @@ export const checks = [
     rules: [APPLE('2.1(a), 2.2 (no demo or beta content)'), PLAY('Minimum Functionality')],
     run: (ev) => {
       if (!isApp(ev)) return NO_APP;
-      const hits = lines(ev, /lorem ipsum|\bcoming soon\b|>\s*(TODO|TBD|FIXME)\b|['"`](TODO|TBD|Placeholder text)['"`]/i, uiFiles(ev), /placeholder=|placeholder:|accessibilityHint/);
+      const hits = lines(ev, /[Ll]orem ipsum|\b[Cc]oming [Ss]oon\b|COMING SOON|>\s*(?:TODO|TBD|FIXME)\b|['"`](?:TODO|TBD|[Pp]laceholder text)['"`]/, uiFiles(ev), /placeholder=|placeholder:|accessibilityHint/);
       if (!hits.length) return { status: 'pass', detail: 'No placeholder text found in the app screens.' };
       return { status: 'warn', detail: `${hits.length} screen text(s) look unfinished ("lorem ipsum", "coming soon" or TODO). Apple rejects apps with placeholder content as incomplete.`, fix: `Replace the text at ${at(hits[0])} with real content, or hide the feature until it works.`, evidence: where(hits, 8) };
     },
@@ -1057,7 +1057,7 @@ export const checks = [
       if (!isApp(ev)) return NO_APP;
       const hits = [
         ...lines(ev, /(rate|review)[^\n]{0,60}\b(unlock|reward|coins?|gems?|bonus|free (month|week|premium|credits?))\b/i, uiFiles(ev)),
-        ...lines(ev, /(rate|review)[^\n]{0,30}\b(5|five)[ -]?stars?\b/i, uiFiles(ev)),
+        ...lines(ev, /\b(give|leave|rate|review)\s+(us|it|the app|our app)\b[^\n]{0,30}\b(5|five)[ -]?stars?\b|\b(5|five)[ -]?stars?\b[^\n]{0,40}\b(app store|play store|google play)\b/i, uiFiles(ev)),
       ];
       if (!hits.length) return { status: 'pass', detail: 'No rewarded or steered rating request found.' };
       return { status: 'warn', detail: `${hits.length} screen text(s) tie a rating to a reward or ask for five stars. Apple and Google remove apps that buy or steer reviews.`, fix: `Remove the reward or star request at ${at(hits[0])} and use the system review prompt with no condition attached.`, evidence: where(hits) };

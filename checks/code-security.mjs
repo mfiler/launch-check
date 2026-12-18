@@ -68,6 +68,9 @@ const AUTH_USE = /auth|jwt|passport|session|clerk|protect|requireUser|ensureLogg
 const authCovered = (ev) => cached(ev, 'authCovered', () => middlewareCovers(ev, /protect\(|auth\(|getToken|withAuth|getUser|getSession|redirect\(|NextResponse\.redirect|status:\s*401|updateSession|authMiddleware|clerkMiddleware\([^)]*=>|jwtVerify/) || globalUse(ev, AUTH_USE));
 const rateCovered = (ev) => cached(ev, 'rateCovered', () => middlewareCovers(ev, RATE) || globalUse(ev, /limit|throttle|slowDown|arcjet/i) || ev.files.some((f) => /(^|\/)vercel\.json$|(^|\/)wrangler\.(toml|json)$/.test(f) && /rate_?limit/i.test(ev.read(f))));
 const hasAuth = (ev, f) => AUTH.test(code(ev, f)) || authCovered(ev);
+// Cron jobs, database triggers and some webhooks (Shippo) prove the caller with a shared secret instead of a user session.
+const SHARED_SECRET = /headers\.get\(\s*['"`][\w-]*(secret|token|signature|api-key)['"`]\)|searchParams\.get\(\s*['"`](token|secret|key)['"`]\)|verify_cron|CRON_SECRET/i;
+const checksSharedSecret = (ev, f) => SHARED_SECRET.test(code(ev, f)) && /(process\.env|Deno\.env\.get|import\.meta\.env|\.rpc\()/.test(code(ev, f));
 const hasRate = (ev, f) => RATE.test(code(ev, f)) || rateCovered(ev);
 
 // Match positions in comment-stripped code, with line numbers looked up in the raw file.
@@ -818,7 +821,7 @@ export const checks = [
       if (!withCode(ev, AUTH).length && !middlewareFiles(ev).length) return pass('The project has no user login, so per-route login checks do not apply.');
       const WRITE = /prisma\.\w+\.(create|update|upsert|delete|deleteMany|updateMany|createMany)\(|\.(insert|update|upsert|delete)\(\s*[{[\w]|\.from\([^)]*\)\s*\.(insert|update|upsert|delete)\(|db\.(insert|update|delete)\(|\.(add|set|updateDoc|setDoc|deleteDoc|addDoc)\(|\.(findByIdAndUpdate|findOneAndUpdate|updateOne|deleteOne|insertOne|findByIdAndDelete)\(/;
       const PUBLIC_ROUTE = /webhook|auth|login|signin|sign-in|signup|sign-up|register|callback|contact|newsletter|subscribe|waitlist|feedback|cron|health|og|unsubscribe|reset|forgot|verify|track|analytics/i;
-      const open = routes(ev).filter((f) => WRITE.test(code(ev, f)) && !PUBLIC_ROUTE.test(f) && !hasAuth(ev, f));
+      const open = routes(ev).filter((f) => WRITE.test(code(ev, f)) && !PUBLIC_ROUTE.test(f) && !hasAuth(ev, f) && !checksSharedSecret(ev, f));
       if (!open.length) return pass('Every route or server action that writes data reads the signed-in user, or sits behind auth middleware.');
       return { status: 'warn', detail: `${open.length} route(s) or server action(s) write to the database without reading the signed-in user. If the page is the only thing checking login, anyone can call the API directly.`, fix: `Check the session at the start of ${list(open, 3)} and return 401 without one.`, evidence: open.map((f) => `${f}: writes data, no session read`) };
     },
@@ -1262,6 +1265,7 @@ export const checks = [
         if (/timingSafeEqual|safeCompare|constantTimeEqual|timingSafe|crypto\.subtle\.verify/.test(c)) continue;
         for (const h of hits(ev, f, /([\w.$[\]'"`{}-]+(?:\([^()]*\))?)\s*(===|!==)\s*([\w.$[\]'"`{}-]+(?:\([^()]*\))?)/)) {
           const [l, r] = [h.m[1], h.m[3]];
+          if (/^['"`](string|number|boolean|object|undefined|function|bigint|symbol)['"`]$/.test(r)) continue;
           const fromReq = /headers|req\.|request\.|query|body|searchParams|params/;
           const isSecret = (s) => SECRETISH.test(s) && !/\.length|typeof|null|undefined|['"`](Bearer)?['"`]$/.test(s);
           if ((isSecret(l) || isSecret(r)) && (fromReq.test(l) || fromReq.test(r) || /process\.env/.test(l + r))) found.push(`${at(h)}: ${h.m[0].slice(0, 80)}`);
@@ -1650,7 +1654,7 @@ export const checks = [
       const VERIFY = /constructEvent(Async)?\s*\(|webhooks\.(verify|unwrap)|new\s+Webhook\(|wh\.verify\(|svix|verifyWebhook|verifySignature|validateWebhook|createHmac|timingSafeEqual|verifyHeader|validateRequest\(|Webhooks\.verify|crypto\.subtle\.verify|verify_webhook|paddle\.webhooks\.unmarshal|lemonsqueezy/i;
       const hooks = serverFiles(ev).filter((f) => /webhook/i.test(f) || /\b(app|router)\.post\(\s*['"`][^'"`]*webhook/i.test(code(ev, f)) || /checkout\.session\.completed|invoice\.(paid|payment_succeeded)|customer\.subscription\.|user\.created|payment_intent\.succeeded/.test(code(ev, f)));
       if (!hooks.length) return pass('No webhook handler found.');
-      const open = hooks.filter((f) => !VERIFY.test(code(ev, f)));
+      const open = hooks.filter((f) => !VERIFY.test(code(ev, f)) && !checksSharedSecret(ev, f));
       const stripe = open.filter((f) => /stripe|checkout\.session|payment_intent|invoice\./i.test(code(ev, f)));
       const rawBroken = [];
       for (const f of hooks.filter((p) => /constructEvent/.test(code(ev, p)))) {
@@ -2033,6 +2037,9 @@ export const checks = [
         for (const h of hits(ev, f, /catch\s*(\(\s*\w*\s*\))?\s*\{/)) {
           const body = balanced(c, c.indexOf('{', h.index)).replace(/console\.\w+\([^)]*\);?|logger\.\w+\([^)]*\);?/g, '').trim();
           const tryBody = c.slice(Math.max(0, h.index - 600), h.index);
+          // In a helper that answers "must we block?", returning true from the catch denies access.
+          const fn = [...c.slice(0, h.index).matchAll(/function\s+(\w+)|(\w+)\s*=\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>/g)].pop();
+          if (/need|require|block|deny|reject|forbid|must|lock|missing|invalid|expired|unauthori|stepup|step_up/i.test(fn?.[1] ?? fn?.[2] ?? '') && /true/.test(body)) continue;
           if (/^(return\s+)?(next\(\)|true|NextResponse\.next\(\)|\{\s*(valid|ok|authorized|allowed)\s*:\s*true\s*\})\s*;?$/.test(body) && /verify|auth|token|session|permission|signature|jwt/i.test(tryBody)) found.push(`${at(h)}: the catch block lets the request through`);
         }
       }

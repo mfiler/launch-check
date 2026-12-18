@@ -141,6 +141,7 @@ export const cases = [
 
   { id: 'store-placeholder-content', name: 'Real text', evidence: clean, want: 'pass' },
   { id: 'store-placeholder-content', name: 'Coming soon screen', evidence: app({ 'app/stats.tsx': 'export default () => <Text>Coming soon</Text>;\n' }), want: 'warn' },
+  { id: 'store-placeholder-content', name: "false alarm: a step state named 'todo'", evidence: app({ 'app/steps.tsx': "const state = i < 2 ? 'done' : 'todo';\nexport default () => <Text style={{ color: state === 'todo' ? 'grey' : 'black' }}>Step</Text>;\n" }), want: 'pass' },
 
   { id: 'store-template-leftovers', name: 'Own bundle ID', evidence: clean, want: 'pass' },
   { id: 'store-template-leftovers', name: 'com.example bundle ID', evidence: app({}, {}, { ios: { bundleIdentifier: 'com.example.pantry' } }), want: 'fail' },
@@ -157,6 +158,7 @@ export const cases = [
 
   { id: 'store-review-prompts', name: 'No rating request', evidence: clean, want: 'pass' },
   { id: 'store-review-prompts', name: 'Rate 5 stars to unlock', evidence: app({ 'app/rate.tsx': 'export default () => <Text>Rate us 5 stars to unlock premium recipes!</Text>;\n' }), want: 'warn' },
+  { id: 'store-review-prompts', name: 'false alarm: users rate each other 1 to 5 stars', evidence: app({ 'app/review.tsx': 'export default () => <Text>Review your trade partner: 1 to 5 stars and an optional comment.</Text>;\n' }), want: 'pass' },
 
   { id: 'store-financial-features', name: 'No crypto or lending', evidence: clean, want: 'pass' },
   { id: 'store-financial-features', name: 'ethers wallet', evidence: app({}, { ethers: '6.13.0' }), want: 'manual' },
