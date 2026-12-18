@@ -81,6 +81,22 @@ create or replace function public.a(x int) returns int language sql security def
   c('code-supabase-definer-functions', 'false alarm: default privileges revoked before the function is created', { [MIG]: `alter default privileges in schema public revoke execute on functions from public, anon;
 create function public.a() returns int language sql security definer as $$ select 1; $$;` }, 'pass'),
 
+  // ---------- shared secrets that fail open
+  c('code-secret-unset-open', 'cron route checks the secret only when it is set', route("export async function GET(req) {\n  const secret = process.env.CRON_SECRET;\n  if (secret && req.headers.get('authorization') !== secret) return new Response(null, { status: 401 });\n  await runJobs();\n}"), 'warn'),
+  c('code-secret-unset-open', 'verify helper returns true when the secret is missing', { 'server/verify.js': "export function verifyWebhook(req) {\n  const expected = process.env.WEBHOOK_SECRET;\n  if (!expected) return true;\n  return req.headers['x-signature'] === expected;\n}" }, 'warn'),
+  c('code-secret-unset-open', 'SQL verify function and an RPC check that ignores errors', {
+    [MIG]: `create function public.verify_cron(p_secret text) returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select cron_secret from private.app_config where id = 1), '') = ''
+      or coalesce((select cron_secret from private.app_config where id = 1), '') = coalesce(p_secret, '');
+$$;`,
+    'supabase/functions/sweep/index.ts': "Deno.serve(async (req) => {\n  const cronOk = await admin.rpc('verify_cron', { p_secret: req.headers.get('x-cron-secret') ?? '' });\n  if (cronOk.data === false) return Response.json({ error: 'Not allowed.' }, { status: 401 });\n  return Response.json({ ok: true });\n});",
+  }, 'warn'),
+  c('code-secret-unset-open', 'false alarm: checks that refuse when the secret is missing pass', {
+    'supabase/functions/shippo-webhook/index.ts': "Deno.serve(async (req) => {\n  const token = Deno.env.get('SHIPPO_WEBHOOK_TOKEN');\n  const given = new URL(req.url).searchParams.get('token') ?? '';\n  if (!token || given !== token) return Response.json({ error: 'Not allowed.' }, { status: 401 });\n  return Response.json({ ok: true });\n});",
+    'supabase/functions/stripe-webhook/index.ts': "Deno.serve(async (req) => {\n  const secret = Deno.env.get('STRIPE_WEBHOOK_SECRET');\n  if (!secret) return new Response('Missing secret', { status: 500 });\n  return new Response('ok');\n});",
+    'src/lib/push.ts': "export async function unregister() { const savedToken = await load(); if (!savedToken) return; await drop(savedToken); }",
+  }, 'pass'),
+
   // ---------- PII readable by anon
   c('code-supabase-anon-pii', 'public-profile policy exposes email to signed-out visitors', { [MIG]: `create table profiles (id uuid primary key, handle text, email text, is_public boolean);
 alter table profiles enable row level security;

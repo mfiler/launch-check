@@ -606,6 +606,58 @@ export const checks = [
     },
   },
 
+  {
+    id: 'code-secret-unset-open',
+    area: 'Security',
+    title: 'Cron and webhook secret checks refuse the request when the secret is missing',
+    fix: 'Make the check fail closed: "if (!secret || given !== secret) return new Response(null, { status: 401 })". In SQL, return false when the stored secret is null or empty. Treat an error from the check as a refusal.',
+    rules: sec('A07:2025 Authentication Failures; CWE-636 Not Failing Securely'),
+    run: (ev) => {
+      const SECRETISH = /secret|token|signature|api_?key|apikey|expected|password|cron/i;
+      const ENV = /process\.env|Deno\.env\.get|import\.meta\.env|getenv|\benv\(/;
+      const esc = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const found = [];
+      for (const f of src(ev)) {
+        const c = code(ev, f);
+        if (!SECRETISH.test(c)) continue;
+        // The secret is an env read, or a variable assigned from one.
+        const isSecret = (v) => SECRETISH.test(v) && (ENV.test(v) || new RegExp(`\\b${esc(v)}\\s*=\\s*[^;\\n]*(${ENV.source})`).test(c));
+        // if (secret && given !== secret) reject: skipped entirely while the secret is unset.
+        for (const h of hits(ev, f, /\bif\s*\(\s*([\w.$]+(?:\([^()]*\))?)\s*&&\s*[\w.$?]+(?:\([^()]*\))?(?:\s*\?\?\s*(?:''|""))?\s*!==?\s*([\w.$]+(?:\([^()]*\))?)\s*\)/)) {
+          if (h.m[1] === h.m[2] && isSecret(h.m[1])) found.push(`${at(h)}: "if (${h.m[1]} && ... !== ${h.m[2]})" skips the check when ${h.m[1]} is not set`);
+        }
+        // if (!secret) return true / next(): allows the request while the secret is unset.
+        for (const h of hits(ev, f, /\bif\s*\(\s*!\s*([\w.$]+(?:\([^()]*\))?)\s*\)\s*\{?\s*(?:[^{};]*;\s*)?return\s+(true|next\(\))/)) {
+          if (isSecret(h.m[1])) found.push(`${at(h)}: returns ${h.m[2]} when ${h.m[1]} is not set`);
+        }
+        // !secret || given === secret
+        for (const h of hits(ev, f, /!\s*([\w.$]+(?:\([^()]*\))?)\s*\|\|\s*[\w.$?()'"`[\]]+\s*===?\s*([\w.$]+(?:\([^()]*\))?)/)) {
+          if (h.m[1] === h.m[2] && isSecret(h.m[1])) found.push(`${at(h)}: "!${h.m[1]} || ..." accepts every request when ${h.m[1]} is not set`);
+        }
+        // const ok = await db.rpc('verify_...'); if (ok.data === false) reject: a failed call leaves data null and gets through.
+        for (const h of hits(ev, f, /\bif\s*\(\s*(\w+)\.data\s*===\s*false\s*\)/)) {
+          const call = c.match(new RegExp(`\\b${h.m[1]}\\s*=\\s*await\\s+[\\w.]+\\.rpc\\(\\s*['"\`](\\w+)`))?.[1];
+          if (call && /verify|check|valid|auth|secret|cron/i.test(call)) found.push(`${at(h)}: rejects only when ${call} returns false; if the call errors, data is null and the request goes through`);
+        }
+      }
+      // SQL check functions that return true while the stored secret is null or empty.
+      for (const fn of ev.schema?.functions?.values() ?? []) {
+        if (!/verify|check|valid|auth|secret|cron/i.test(fn.name) || !/returns\s+bool/i.test(fn.body)) continue;
+        const body = fn.body.replace(/\s+/g, ' ');
+        if (!SECRETISH.test(body)) continue;
+        const open = body.match(/coalesce\([^;]*?,\s*''\s*\)\s*=\s*''\s+or\b|\bor\s+coalesce\([^;]*?,\s*''\s*\)\s*=\s*''|\b[\w.]+\s+is\s+null\s+or\b|\bif\s+[\w.]+\s+is\s+null\s+(?:or\s+[\w.]+\s*=\s*''\s+)?then\s+return\s+true/i);
+        if (open) found.push(`${fn.file}:${fn.line}: database function ${fn.name} returns true while the stored secret is empty`);
+      }
+      if (!found.length) return pass('No shared-secret check found that lets requests through when the secret is unset.');
+      return {
+        status: 'warn',
+        detail: `${found.length} shared-secret check(s) let every request through when the secret is not set${found.some((x) => /data is null/.test(x)) ? ', or when the check itself fails' : ''}. If the variable is missing in production (a new environment, a renamed key, a failed deploy), anyone who knows the URL can run the job.`,
+        fix: 'Refuse the request when the secret is unset or the check errors: "if (!secret || given !== secret) return 401" in code, "if (ok.error || ok.data !== true) return 401" after an RPC check, and in SQL return false when the stored secret is null or empty.',
+        evidence: found,
+      };
+    },
+  },
+
   // ======================= Denial of wallet and paid-API abuse
   {
     id: 'code-paid-api-auth',
