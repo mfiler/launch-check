@@ -1,8 +1,10 @@
 // The shared core. Both the command line (scan.mjs) and the web app (server.mjs) call these.
 // A scan = collect evidence once, then run every check in scope over it.
+import { statSync } from 'node:fs';
 import { collect } from './collect.mjs';
 import { checks as baseWebsiteChecks } from './checks.mjs';
 import { collectProject } from './collect-project.mjs';
+import { BINARY_EXT, collectBinary, runOnBuiltApp } from './collect-binary.mjs';
 import { appChecks as baseAppChecks } from './app-checks.mjs';
 import { checks as siteSecurity } from './checks/site-security.mjs';
 import { checks as siteLegalUs } from './checks/site-legal-us.mjs';
@@ -10,10 +12,11 @@ import { checks as siteLegalEu } from './checks/site-legal-eu.mjs';
 import { checks as codeSecurity } from './checks/code-security.mjs';
 import { checks as codeStores } from './checks/code-stores.mjs';
 import { checks as codeLegal } from './checks/code-legal.mjs';
+import { checks as binaryChecks } from './checks/binary.mjs';
 
 // Website checks read what collect.mjs records; app checks read a project folder.
 export const websiteChecks = [...baseWebsiteChecks, ...siteSecurity, ...siteLegalUs, ...siteLegalEu];
-export const appChecks = [...baseAppChecks, ...codeSecurity, ...codeStores, ...codeLegal];
+export const appChecks = [...baseAppChecks, ...codeSecurity, ...codeStores, ...codeLegal, ...binaryChecks];
 
 export const DISCLAIMER = 'An automated scan produced this report. It is not legal advice. A report with no issues found does not mean a site or app is compliant or safe from lawsuits, because the scan checks only what software can see. Have a qualified lawyer review anything that matters.';
 
@@ -47,7 +50,7 @@ function runChecks(checks, evidence, regions, blockedDetail) {
     .map((c) => {
       let outcome;
       if (blockedDetail) outcome = { status: 'manual', detail: blockedDetail, fix: 'Rescan from a different network, or check this item by hand.' };
-      else try { outcome = c.run(evidence, regions); } catch (e) { outcome = { status: 'manual', detail: `This check stopped with an error: ${e.message}`, fix: 'Check this item by hand, and report the error to the scanner\'s maintainers.' }; }
+      else try { outcome = evidence.binary ? runOnBuiltApp(c, evidence, regions) : c.run(evidence, regions); } catch (e) { outcome = { status: 'manual', detail: `This check stopped with an error: ${e.message}`, fix: 'Check this item by hand, and report the error to the scanner\'s maintainers.' }; }
       return { id: c.id, area: c.area, title: c.title, fix: c.fix, rules: c.rules, ...outcome };
     });
 }
@@ -82,10 +85,12 @@ export async function scanWebsite(url, regions = DEFAULT_REGIONS, onStep = () =>
   return { kind: 'website', url: evidence.finalUrl, name: new URL(evidence.finalUrl).hostname, platform: evidence.platform, blocked, httpStatus: evidence.status, scannedAt: new Date().toISOString(), regions, counts: countOf(results), results };
 }
 
+// dir is a source folder or a built app file (.ipa, .apk or .aab).
 export async function scanProject(dir, regions = DEFAULT_REGIONS, onStep = () => {}) {
   onStep(0);
-  const evidence = await collectProject(dir);
+  const evidence = BINARY_EXT.test(dir) && statSync(dir, { throwIfNoEntry: false })?.isFile() ? collectBinary(dir) : await collectProject(dir);
   onStep(1);
-  const results = runChecks(appChecks, evidence, regions, null);
+  // bin- checks read only what a built app contains, so a source scan skips them.
+  const results = runChecks(evidence.binary ? appChecks : appChecks.filter((c) => !c.id.startsWith('bin-')), evidence, regions, null);
   return { kind: 'app', url: null, name: evidence.appName, framework: evidence.framework, blocked: false, scannedAt: new Date().toISOString(), regions, counts: countOf(results), results };
 }

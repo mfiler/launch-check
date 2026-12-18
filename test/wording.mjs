@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { BANNED_WORDS } from '../report.mjs';
 
-const files = ['checks.mjs', 'app-checks.mjs', 'platforms.mjs', 'collect.mjs', 'collect-project.mjs', 'collect-extra.mjs', ...readdirSync(new URL('../checks/', import.meta.url)).map((f) => `checks/${f}`)];
+const files = ['checks.mjs', 'app-checks.mjs', 'platforms.mjs', 'collect.mjs', 'collect-project.mjs', 'collect-extra.mjs', 'collect-binary.mjs', ...readdirSync(new URL('../checks/', import.meta.url)).map((f) => `checks/${f}`)];
 const global = new RegExp(BANNED_WORDS.source, 'gi');
 let failed = 0;
 for (const file of files) {

@@ -90,9 +90,12 @@ Works with Expo, React Native, Flutter, native iOS and native Android, and with 
 node scan.mjs https://www.example.com                          # US checks (the default)
 node scan.mjs https://www.example.com --regions all            # add California, UK and EU
 node scan.mjs --project ~/code/my-app --html app-report.html   # an app project
+node scan.mjs --project build/app-release.aab                   # a built app (.ipa, .apk or .aab)
 node scan.mjs --sites sites.example.txt --out reports          # many sites at once
 node scan.mjs https://www.example.com --html report.html --agency "Your Agency" --logo logo.png
 ```
+
+A built app is what the stores review. The scan reads its manifest or Info.plist, permissions, signing profile, embedded SDKs and native libraries, and adds checks only a build can answer, such as 16 KB page alignment and debuggable builds. Checks that need source code are listed as "check by hand", so scan the source folder too.
 
 Many-site mode writes `index.html` (open this first), one report per site, and a `summary.csv` that opens in any spreadsheet. A site that errors or blocks the scanner gets its own row and does not stop the rest.
 
