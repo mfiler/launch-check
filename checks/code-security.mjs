@@ -1,7 +1,11 @@
 // Security and money-leak checks over an app or web project's source (collect-project.mjs evidence).
 // They read code only. None calls a server, so none can confirm a flaw is reachable: pattern matches
 // are 'warn' unless the code itself proves the problem.
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { list } from '../app-checks.mjs';
+import { callable, selectable } from '../schema.mjs';
 
 // ---------------------------------------------------------------- rules
 
@@ -110,6 +114,66 @@ function balanced(s, i) {
   return s.slice(i + 1, i + 2000);
 }
 const argsAt = (c, h) => { const i = c.indexOf('(', h.index); return i < 0 ? '' : balanced(c, i); };
+// JS with the text of strings and templates blanked to spaces, keeping the code inside ${...} (nested templates
+// included) at the same positions. Each string becomes "" padded with spaces.
+function codeOnly(s) {
+  let out = '';
+  const stack = []; // 'tpl' while inside template text, a number (brace depth) while inside ${...}
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (stack.at(-1) === 'tpl') {
+      if (ch === '\\') { out += '  '; i++; } else if (ch === '`') { stack.pop(); out += '"'; } else if (ch === '$' && s[i + 1] === '{') { stack.push(0); i++; out += '  '; } else out += ch === '\n' ? '\n' : ' ';
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < s.length && s[j] !== ch && s[j] !== '\n') j += s[j] === '\\' ? 2 : 1;
+      if (j < s.length && s[j] === ch) { out += `"${' '.repeat(j - i - 1)}"`; i = j; } else { j = Math.min(j, s.length); out += `"${' '.repeat(j - i - 1)}`; i = j - 1; }
+      continue;
+    }
+    if (ch === '`') { stack.push('tpl'); out += '"'; continue; }
+    if (typeof stack.at(-1) === 'number') {
+      if (ch === '{') stack[stack.length - 1]++;
+      else if (ch === '}') { if (stack.at(-1) === 0) { stack.pop(); out += ' '; continue; } stack[stack.length - 1]--; }
+    }
+    out += ch;
+  }
+  return out;
+}
+// The expression that starts at i: up to a ; or a line break outside brackets, or a closing bracket it did not open.
+function exprAt(s, i) {
+  const c = codeOnly(s.slice(i, i + 20000));
+  let depth = 0;
+  for (let j = 0; j < c.length; j++) {
+    const ch = c[j];
+    if ('([{'.includes(ch)) depth++;
+    else if (')]}'.includes(ch) && --depth < 0) return s.slice(i, i + j);
+    else if (!depth && ch === ';') return s.slice(i, i + j);
+    else if (!depth && ch === '\n' && !/^\s*[.?:+\-*/|&=,)\]}]/.test(c.slice(j + 1)) && !/[=+\-*/|&?:,([{]\s*$/.test(c.slice(0, j))) return s.slice(i, i + j);
+  }
+  return s.slice(i, i + 20000);
+}
+const JS_WORDS = new Set(['true', 'false', 'null', 'undefined', 'return', 'const', 'let', 'var', 'function', 'new', 'typeof', 'if', 'else', 'for', 'of', 'in', 'as', 'number', 'string', 'boolean', 'Math', 'Number', 'String', 'JSON', 'Array', 'NaN', 'Infinity']);
+// Whether an expression in file f can only produce fixed text: string and number literals, its own callback
+// parameters, and names bound in the same file by const to such expressions (or functions that return them).
+function constExpr(ev, f, expr, seen = new Set()) {
+  if (seen.size > 12) return false;
+  const c = codeOnly(expr);
+  const params = new Set();
+  for (const m of c.matchAll(/\(([^()]*)\)(?:\s*:\s*[\w<>[\]|, ]+)?\s*=>|\b([A-Za-z_$][\w$]*)\s*=>|\bfunction\s*[\w$]*\s*\(([^()]*)\)/g)) for (const id of (m[1] ?? m[2] ?? m[3]).matchAll(/[A-Za-z_$][\w$]*/g)) params.add(id[0]);
+  for (const m of c.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g)) params.add(m[1]);
+  const free = [...c.matchAll(/(?<![\w$.]|\?\.|\.\s)[A-Za-z_$][\w$]*/g)].map((m) => m[0]).filter((id) => !JS_WORDS.has(id) && !params.has(id));
+  const file = code(ev, f);
+  return free.every((id) => {
+    if (seen.has(id)) return true;
+    const next = new Set([...seen, id]);
+    const d = file.match(new RegExp(`\\bconst\\s+${id.replace(/\$/g, '\\$')}\\s*(?::[^=]+)?=\\s*`));
+    if (d) return constExpr(ev, f, exprAt(file, d.index + d[0].length), next);
+    const fn = file.match(new RegExp(`\\bfunction\\s+${id.replace(/\$/g, '\\$')}\\s*\\(([^()]*)\\)[^{]*\\{`));
+    if (fn) return constExpr(ev, f, `(${fn[1]}) => {${balanced(file, fn.index + fn[0].length - 1)}}`, next);
+    return false;
+  });
+}
 const stripStrings = (s) => s.replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g, '""').replace(/`(?:\\.|[^`\\])*`/g, (t) => `\`${[...t.matchAll(/\$\{([^}]*)\}/g)].map((m) => m[1]).join(' ')}\``);
 const evidenceOf = (hs, max = 8) => hs.slice(0, max).map(at).concat(hs.length > max ? [`and ${hs.length - max} more`] : []);
 const where = (hs) => list([...new Set(hs.map((h) => h.file))], 4);
@@ -132,84 +196,35 @@ const PAID = [
   ['Mapbox', /api\.mapbox\.com/],
 ];
 const paidIn = (ev, f) => PAID.filter(([, re]) => re.test(ev.read(f))).map(([n]) => n);
+// A worker that only sends what it claims from a queue: an RPC whose name says claim, dequeue or queue (or whose
+// SQL body locks rows with "skip locked"), or a select filtered on a pending status or a null sent_at that it then updates.
+// Calling it again only drains the queue, so the spend is capped by whoever can add rows, not by the caller.
+function queueClaim(ev, f) {
+  const c = code(ev, f);
+  if (/\.rpc\(/.test(c)) {
+    const fns = ev.schema?.functions ?? new Map();
+    const called = [...c.matchAll(/\.rpc\(\s*['"`](\w+)|\brpc\s*:\s*['"`](\w+)|['"`](\w+)['"`]/g)].map((m) => m[1] ?? m[2] ?? (fns.has(m[3].toLowerCase()) ? m[3] : null)).filter(Boolean);
+    const names = called.filter((n) => /claim|dequeue|queue|next_batch|lease/i.test(n) || /\bskip\s+locked\b/i.test(fns.get(n.toLowerCase())?.body ?? ''));
+    if (names.length) return `claims its work with ${list([...new Set(names)], 2)}`;
+  }
+  const pending = c.match(/\.(?:eq|in)\(\s*['"`](status|state)['"`]\s*,\s*\[?\s*['"`](pending|queued|unsent|new|ready|scheduled|waiting)['"`]|\.is\(\s*['"`](\w*(?:sent|processed|delivered|notified|emailed)_at)['"`]\s*,\s*null\s*\)/);
+  if (pending && /\.update\(/.test(c)) return `sends only rows where ${pending[1] ? `${pending[1]} is "${pending[2]}"` : `${pending[3]} is empty`} and then marks them`;
+  return null;
+}
 const AI_NAMES = ['OpenAI', 'Anthropic', 'Google Gemini', 'another AI model API'];
 const aiFiles = (ev) => cached(ev, 'ai', () => src(ev).filter((f) => paidIn(ev, f).some((p) => AI_NAMES.includes(p))));
 const usesAI = (ev) => aiFiles(ev).length > 0 || ev.providers.includes('OpenAI') || ev.providers.includes('Anthropic');
 
 // ---------------------------------------------------------------- SQL helpers (Supabase / Postgres)
 
-const sqlFiles = (ev) => ev.files.filter((f) => /\.sql$/i.test(f) && !/(^|\/)seed[^/]*\.sql$/i.test(f) && (/(^|\/)supabase\//.test(f) || ev.providers.includes('Supabase'))).sort();
+// The schema model from collect-project.mjs (schema.mjs): statements, tables, policies and functions in migration order.
+const sqlFiles = (ev) => ev.schema?.sqlFiles ?? [];
 const sqlName = (raw) => raw.replace(/"/g, '').toLowerCase();
 const inPublic = (n) => !n.includes('.') || n.startsWith('public.');
 const bare = (n) => n.replace(/^public\./, '');
-// All statements across the SQL files, in order, with dollar-quoted bodies kept in `full` and blanked in `text`.
-function sqlStatements(ev) {
-  return cached(ev, 'sql', () => {
-    const out = [];
-    for (const f of sqlFiles(ev)) {
-      const raw = ev.read(f);
-      const clean = raw.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/--[^\n]*/g, (m) => ' '.repeat(m.length));
-      const bodies = [];
-      const masked = clean.replace(/\$(\w*)\$[\s\S]*?\$\1\$/g, (m) => { bodies.push(m); return `$$${bodies.length - 1}$$`.padEnd(m.length, ' ').replace(/[^\n ]/g, (ch, i) => ch); });
-      let start = 0;
-      for (let i = 0; i <= masked.length; i++) {
-        if (i === masked.length || masked[i] === ';') {
-          const text = masked.slice(start, i).trim();
-          if (text) {
-            const full = text.replace(/\$\$(\d+)\$\$/g, (_, n) => bodies[n] ?? '');
-            out.push({ file: f, line: lineOf(raw, start + (masked.slice(start, i).length - masked.slice(start, i).trimStart().length)), text: text.replace(/\s+/g, ' '), full });
-          }
-          start = i + 1;
-        }
-      }
-    }
-    return out;
-  });
-}
-// Tables with columns and row level security state, from create/alter statements in order.
-function sqlTables(ev) {
-  return cached(ev, 'tables', () => {
-    const tables = new Map();
-    for (const s of sqlStatements(ev)) {
-      let m = s.text.match(/^create\s+(?:(?:global|local)\s+)?(?:(?:temp|temporary|unlogged)\s+)?table\s+(?:if\s+not\s+exists\s+)?([\w."]+)\s*\(/i);
-      if (m) {
-        const n = sqlName(m[1]);
-        const body = balanced(s.text, s.text.indexOf('(', m[0].length - 1));
-        const cols = body.split(/,(?![^(]*\))/).map((c) => c.trim().split(/\s+/)[0]?.replace(/"/g, '').toLowerCase()).filter((c) => c && !/^(constraint|primary|unique|foreign|check|exclude)$/.test(c));
-        tables.set(bare(n), { name: bare(n), schema: inPublic(n) ? 'public' : n.split('.')[0], cols, rls: tables.get(bare(n))?.rls ?? false, file: s.file, line: s.line });
-        continue;
-      }
-      m = s.text.match(/^alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([\w."]+)\s+(enable|disable)\s+row\s+level\s+security/i);
-      if (m && tables.has(bare(sqlName(m[1])))) tables.get(bare(sqlName(m[1]))).rls = m[2].toLowerCase() === 'enable';
-      m = s.text.match(/^alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([\w."]+)\s+add\s+(?:column\s+)?(?:if\s+not\s+exists\s+)?"?(\w+)/i);
-      if (m && tables.has(bare(sqlName(m[1])))) tables.get(bare(sqlName(m[1]))).cols.push(m[2].toLowerCase());
-      m = s.text.match(/^drop\s+table\s+(?:if\s+exists\s+)?([\w."]+)/i);
-      if (m) tables.delete(bare(sqlName(m[1])));
-    }
-    return tables;
-  });
-}
-function sqlPolicies(ev) {
-  return cached(ev, 'policies', () => {
-    const pol = new Map();
-    for (const s of sqlStatements(ev)) {
-      const m = s.text.match(/^create\s+policy\s+("[^"]+"|\w+)\s+on\s+([\w."]+)(.*)$/i);
-      if (m) {
-        const rest = m[3];
-        const cmd = (rest.match(/\bfor\s+(all|select|insert|update|delete)\b/i)?.[1] ?? 'all').toLowerCase();
-        const roles = (rest.match(/\bto\s+([\w\s,"]+?)(?=\s+using|\s+with\s+check|$)/i)?.[1] ?? 'public').toLowerCase().replace(/"/g, '');
-        const using = (() => { const i = rest.search(/\busing\s*\(/i); return i < 0 ? null : balanced(rest, rest.indexOf('(', i)).trim(); })();
-        const check = (() => { const i = rest.search(/\bwith\s+check\s*\(/i); return i < 0 ? null : balanced(rest, rest.indexOf('(', i)).trim(); })();
-        const table = sqlName(m[2]);
-        pol.set(`${table}|${m[1]}`, { name: m[1].replace(/"/g, ''), table, cmd, roles, using, check, file: s.file, line: s.line });
-        continue;
-      }
-      const d = s.text.match(/^drop\s+policy\s+(?:if\s+exists\s+)?("[^"]+"|\w+)\s+on\s+([\w."]+)/i);
-      if (d) pol.delete(`${sqlName(d[2])}|${d[1]}`);
-    }
-    return [...pol.values()];
-  });
-}
+const sqlStatements = (ev) => ev.schema?.statements ?? [];
+const sqlTables = (ev) => ev.schema?.tables ?? new Map();
+const sqlPolicies = (ev) => ev.schema?.policies ?? [];
 const loc = (x) => `${x.file}:${x.line}`;
 
 // ---------------------------------------------------------------- Firebase rules helpers
@@ -235,8 +250,55 @@ const parseV = (v) => (String(v).match(/^(\d+)\.(\d+)\.(\d+)/) ?? []).slice(1).m
 const cmpV = (a, b) => { const x = parseV(a); const y = parseV(b); for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0); return 0; };
 const inRange = (v, lo, hi) => parseV(v).length === 3 && cmpV(v, lo) >= 0 && cmpV(v, hi) < 0;
 const lockJson = (ev) => cached(ev, 'lockjson', () => { try { return JSON.parse(ev.read('package-lock.json') || 'null'); } catch { return null; } });
-// Installed packages: from the npm lockfile, or the exact versions package.json pins when there is none.
-const installed = (ev) => cached(ev, 'installed', () => (ev.lock?.length ? ev.lock : Object.entries(ev.deps).filter(([, v]) => /^\d+\.\d+\.\d+$/.test(String(v))).map(([name, version]) => ({ name, version, dev: false }))));
+// Installed npm packages: from the lockfile, or the exact versions package.json pins when there is none.
+const npmLock = (ev) => (ev.lock ?? []).filter((p) => (p.ecosystem ?? 'npm') === 'npm');
+const installed = (ev) => cached(ev, 'installed', () => (npmLock(ev).length ? npmLock(ev) : Object.entries(ev.deps).filter(([, v]) => /^\d+\.\d+\.\d+$/.test(String(v))).map(([name, version]) => ({ name, version, dev: false }))));
+
+// ---------------------------------------------------------------- OSV advisories (offline copy from scripts/update-osv.mjs)
+
+const OSV_DIR = fileURLToPath(new URL('../.cache/osv/', import.meta.url));
+const osvMemo = new Map();
+function osvData(dir, ecosystem) {
+  const file = join(dir, `${ecosystem}.json`);
+  const mtime = statSync(file, { throwIfNoEntry: false })?.mtimeMs;
+  if (!mtime) return null;
+  if (osvMemo.get(file)?.mtime !== mtime) {
+    const data = JSON.parse(readFileSync(file, 'utf8'));
+    const byName = new Map(Object.entries(data.packages).map(([n, a]) => [ecosystem === 'PyPI' ? pyName(n) : n, a]));
+    osvMemo.set(file, { mtime, data, byName });
+  }
+  return osvMemo.get(file);
+}
+const pyName = (n) => n.toLowerCase().replace(/[._-]+/g, '-');
+// Version order: numeric release parts first, then a pre-release ("-beta.1", "rc1") sorts before its release.
+function cmpVersion(a, b) {
+  const split = (v) => { const s = String(v).replace(/^v/, '').split('+')[0]; const rel = s.match(/^\d+(\.\d+)*/)?.[0] ?? ''; return [rel.split('.').map(Number), s.slice(rel.length).replace(/^[-.]/, '')]; };
+  const [ra, pa] = split(a);
+  const [rb, pb] = split(b);
+  for (let i = 0; i < Math.max(ra.length, rb.length); i++) if ((ra[i] || 0) !== (rb[i] || 0)) return (ra[i] || 0) - (rb[i] || 0);
+  if (!pa || !pb) return pa ? -1 : pb ? 1 : 0;
+  const xa = pa.split('.');
+  const xb = pb.split('.');
+  for (let i = 0; i < Math.max(xa.length, xb.length); i++) {
+    if (xa[i] === undefined || xb[i] === undefined) return xa[i] === undefined ? -1 : 1;
+    const d = /^\d+$/.test(xa[i]) && /^\d+$/.test(xb[i]) ? Number(xa[i]) - Number(xb[i]) : xa[i].localeCompare(xb[i]);
+    if (d) return d;
+  }
+  return 0;
+}
+// OSV affected ranges: each "introduced" opens an interval that the next "fixed", "limit" or "last_affected" closes.
+function osvAffects(version, adv) {
+  if (adv.versions?.length) return adv.versions.includes(version);
+  return adv.ranges.some((events) => {
+    let lo = null;
+    for (const e of events) {
+      if (e.introduced !== undefined) lo = e.introduced;
+      else if (lo !== null && (e.fixed ?? e.limit) !== undefined) { if ((lo === '0' || cmpVersion(version, lo) >= 0) && cmpVersion(version, e.fixed ?? e.limit) < 0) return true; lo = null; }
+      else if (lo !== null && e.last_affected !== undefined) { if ((lo === '0' || cmpVersion(version, lo) >= 0) && cmpVersion(version, e.last_affected) <= 0) return true; lo = null; }
+    }
+    return lo !== null && (lo === '0' || cmpVersion(version, lo) >= 0);
+  });
+}
 
 // ---------------------------------------------------------------- checks
 
@@ -281,6 +343,41 @@ export const checks = [
       if (fails.length) return { status: 'fail', detail: `${fails.length} Supabase polic${fails.length === 1 ? 'y lets' : 'ies let'} far more people in than the table needs. Supabase signup is open by default, so "signed in" is close to "anyone".`, fix: `Rewrite the policies listed below so each compares the row's owner column to auth.uid(), for example "using (auth.uid() = user_id) with check (auth.uid() = user_id)". Start with ${fails[0].split(' at ')[0]}.`, evidence: [...fails, ...warns] };
       if (warns.length) return { status: 'warn', detail: `${warns.length} Supabase polic${warns.length === 1 ? 'y looks' : 'ies look'} wider than the data needs. A person should confirm each is meant to be open.`, fix: 'For each policy listed, either compare the owner column to auth.uid() or confirm the rows are meant for every user to see or add.', evidence: warns };
       return pass(`${policies.length} Supabase policies read. None opens private rows or lets anyone change rows.`, notes);
+    },
+  },
+  {
+    id: 'code-supabase-anon-pii',
+    area: 'Security',
+    title: 'Signed-out visitors cannot read email addresses, phone numbers, home addresses or birth dates',
+    fix: 'Move contact and identity columns to a separate table that only the owner can read, or stop anon reading them: "revoke select on <table> from anon; grant select (<public columns>) on <table> to anon;".',
+    rules: sec('A01:2025 Broken Access Control; API3:2023 Broken Object Property Level Authorization', 'Art. 5(1)(f), 32'),
+    run: (ev) => {
+      const PII = /^(e_?mail|email_address|contact_email|phone|phone_number|mobile|mobile_number|telephone|address|street\d?|street_address|address_line_?\d|home_address|postcode|postal_code|zip|zip_code|dob|date_of_birth|birth_?date|birthday|ssn|social_security_number|tax_id|national_id|passport_number|ip_address)$/;
+      // A condition anon can satisfy: one that never asks who the caller is and calls no function that might.
+      const anonCan = (cond) => cond == null || (!/auth\.(uid|jwt|role|email)\s*\(|current_user|session_user|current_setting|'authenticated'/i.test(cond) && !/\b(?!(?:coalesce|lower|upper|now|nullif|greatest|least|length|char_length|trim|in|and|or|not|is|any|array)\b)\w+\s*\(/i.test(cond.replace(/'[^']*'/g, "''")));
+      const isTrue = (x) => x != null && /^\(*\s*(true|1\s*=\s*1)\s*\)*$/i.test(x);
+      const tables = sqlTables(ev);
+      const found = [];
+      let piiTables = 0;
+      for (const t of tables.values()) {
+        const pii = t.cols.filter((c) => PII.test(c));
+        if (t.schema !== 'public' || !t.rls || !pii.length) continue;
+        piiTables++;
+        const cols = selectable(t, 'anon');
+        const readable = cols === 'all' ? pii : cols ? pii.filter((c) => cols.has(c)) : [];
+        if (!readable.length) continue;
+        for (const p of sqlPolicies(ev).filter((x) => bare(x.table) === t.name && ['select', 'all'].includes(x.cmd) && x.permissive && x.roleList.some((r) => r === 'anon' || r === 'public'))) {
+          if (isTrue(p.using) || !anonCan(p.using)) continue; // "using (true)" is reported by code-supabase-open-policies
+          found.push(`${t.name}.${list(readable, 4)}: policy "${p.name}" at ${p.file}:${p.line} lets signed-out visitors read rows where ${p.using ?? 'any condition holds'}`);
+        }
+      }
+      if (!found.length) return pass(piiTables ? `${piiTables} table(s) with contact or identity columns were read. No policy lets a signed-out visitor read those columns, or anon lacks select on them.` : 'No table with row level security has email, phone, address or birth date columns.');
+      return {
+        status: 'warn',
+        detail: `${found.length} polic${found.length === 1 ? 'y lets' : 'ies let'} anyone with the app's public key, without signing in, read contact or identity columns from every row the condition matches. A script can download them all.`,
+        fix: `Move ${list([...new Set(found.map((x) => x.split(':')[0]))], 3)} into an owner-only table, or run "revoke select on ${found[0].split('.')[0]} from anon;" and grant anon only the public columns.`,
+        evidence: found,
+      };
     },
   },
   {
@@ -332,27 +429,24 @@ export const checks = [
     fix: 'For each SECURITY DEFINER function in the public schema, add "set search_path = \'\'", check auth.uid() inside it, and run "revoke execute on function <name> from public, anon;" unless anonymous users must call it.',
     rules: sec('A01:2025 Broken Access Control'),
     run: (ev) => {
-      const stmts = sqlStatements(ev);
-      const fns = [];
-      const revoked = new Set();
-      for (const s of stmts) {
-        const m = s.text.match(/^create\s+(?:or\s+replace\s+)?function\s+([\w."]+)\s*\(/i);
-        if (m && /security\s+definer/i.test(s.text) && !/returns\s+(trigger|event_trigger)\b/i.test(s.text) && inPublic(sqlName(m[1]))) {
-          fns.push({ name: bare(sqlName(m[1])), file: s.file, line: s.line, path: /set\s+search_path/i.test(s.text), checks: /auth\.uid\(\)|auth\.jwt\(\)|auth\.role\(\)|current_user|raise\s+exception/i.test(s.full) });
-        }
-        const r = s.text.match(/^revoke\s+(?:all|execute)(?:\s+privileges)?\s+on\s+function\s+([\w."]+)[\s\S]*?\bfrom\s+([\w\s,]+)/i);
-        if (r && /anon|public/i.test(r[2])) revoked.add(bare(sqlName(r[1])));
-        const ra = s.text.match(/^alter\s+default\s+privileges[\s\S]*revoke\s+execute\s+on\s+functions\s+from\s+([\w\s,]+)/i);
-        if (ra && /anon|public/i.test(ra[1])) revoked.add('*');
-      }
+      const fns = [...(ev.schema?.functions?.values() ?? [])].filter((f) => f.definer && !f.trigger && f.schema === 'public');
       if (!fns.length) return pass(sqlFiles(ev).length ? 'No SECURITY DEFINER functions in the public schema, other than trigger functions, which cannot be called through the API.' : 'No Supabase SQL files found, so database functions do not apply.');
-      const bad = fns.filter((f) => !revoked.has(f.name) && !revoked.has('*') && (!f.path || !f.checks));
-      if (!bad.length) return pass(`${fns.length} SECURITY DEFINER function(s) found. Each sets search_path and checks the caller, or is closed to anon.`);
+      const bad = fns.filter((f) => callable(f, 'anon') && (!f.searchPath || !f.callerCheck));
+      const closed = fns.filter((f) => !callable(f, 'anon'));
+      if (!bad.length) return pass(`${fns.length} SECURITY DEFINER function(s) found. ${closed.length ? `${closed.length} have execute revoked from both anon and PUBLIC; the rest set` : 'Each sets'} search_path and check the caller.`);
+      // Why anon can still call it: an explicit grant, a revoke that missed one of the two roles, or Supabase's default grant.
+      const why = (f) => {
+        const g = [...f.grants].reverse().find((x) => x.op === 'grant' && x.roles.some((r) => r === 'anon' || r === 'public'));
+        if (g) return `granted to ${g.roles.filter((r) => r === 'anon' || r === 'public').join(' and ')} at ${g.file}:${g.line}`;
+        const r = [...f.grants].reverse().find((x) => x.op === 'revoke');
+        if (r) return f.execute.has('anon') ? `revoked from ${r.roles.join(', ')} at ${r.file}:${r.line}, but not from anon, which Supabase grants directly` : `revoked from anon at ${r.file}:${r.line}, but not from PUBLIC, which every role belongs to`;
+        return 'never revoked, so the default grant to anon applies';
+      };
       return {
         status: 'warn',
-        detail: `${bad.length} SECURITY DEFINER function(s) run with the owner's rights and anyone with the public key can call them through /rest/v1/rpc, because Supabase grants execute to anon by default.`,
+        detail: `${bad.length} SECURITY DEFINER function(s) run with the owner's rights and anyone with the public key can call them through /rest/v1/rpc. Supabase grants execute to anon by default, and Postgres grants it to PUBLIC, so closing one needs a revoke from both.`,
         fix: `For ${list(bad.map((f) => f.name))}: add "set search_path = ''", check auth.uid() inside the function, and run "revoke execute on function ${bad[0].name} from public, anon;" if signed-out users never call it.`,
-        evidence: bad.map((f) => `${f.name} at ${f.file}:${f.line}: ${[!f.path && 'no fixed search_path', !f.checks && 'no caller check inside'].filter(Boolean).join(', ')}`),
+        evidence: bad.map((f) => `${f.name} at ${f.file}:${f.line}: ${[!f.searchPath && 'no fixed search_path', !f.callerCheck && 'no caller check inside'].filter(Boolean).join(', ')}; ${why(f)}`),
       };
     },
   },
@@ -587,6 +681,61 @@ export const checks = [
     },
   },
 
+  {
+    id: 'code-secret-unset-open',
+    area: 'Security',
+    title: 'Cron and webhook secret checks refuse the request when the secret is missing',
+    fix: 'Make the check fail closed: "if (!secret || given !== secret) return new Response(null, { status: 401 })". In SQL, return false when the stored secret is null or empty. Treat an error from the check as a refusal.',
+    rules: sec('A07:2025 Authentication Failures; CWE-636 Not Failing Securely'),
+    run: (ev) => {
+      const SECRETISH = /secret|token|signature|api_?key|apikey|expected|password|cron/i;
+      const ENV = /process\.env|Deno\.env\.get|import\.meta\.env|getenv|\benv\(/;
+      const esc = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const found = [];
+      for (const f of src(ev)) {
+        const c = code(ev, f);
+        if (!SECRETISH.test(c)) continue;
+        const before = found.length;
+        // The secret is an env read, or a variable assigned from one.
+        const isSecret = (v) => SECRETISH.test(v) && (ENV.test(v) || new RegExp(`\\b${esc(v)}\\s*=\\s*[^;\\n]*(${ENV.source})`).test(c));
+        // if (secret && given !== secret) reject: skipped entirely while the secret is unset.
+        for (const h of hits(ev, f, /\bif\s*\(\s*([\w.$]+(?:\([^()]*\))?)\s*&&\s*[\w.$?]+(?:\([^()]*\))?(?:\s*\?\?\s*(?:''|""))?\s*!==?\s*([\w.$]+(?:\([^()]*\))?)\s*\)/)) {
+          if (h.m[1] === h.m[2] && isSecret(h.m[1])) found.push(`${at(h)}: "if (${h.m[1]} && ... !== ${h.m[2]})" skips the check when ${h.m[1]} is not set`);
+        }
+        // if (!secret) return true / next(): allows the request while the secret is unset.
+        for (const h of hits(ev, f, /\bif\s*\(\s*!\s*([\w.$]+(?:\([^()]*\))?)\s*\)\s*\{?\s*(?:[^{};]*;\s*)?return\s+(true|next\(\))/)) {
+          if (isSecret(h.m[1])) found.push(`${at(h)}: returns ${h.m[2]} when ${h.m[1]} is not set`);
+        }
+        // !secret || given === secret
+        for (const h of hits(ev, f, /!\s*([\w.$]+(?:\([^()]*\))?)\s*\|\|\s*[\w.$?()'"`[\]]+\s*===?\s*([\w.$]+(?:\([^()]*\))?)/)) {
+          if (h.m[1] === h.m[2] && isSecret(h.m[1])) found.push(`${at(h)}: "!${h.m[1]} || ..." accepts every request when ${h.m[1]} is not set`);
+        }
+        // const ok = await db.rpc('verify_...'); if (ok.data === false) reject: a failed call leaves data null and gets through.
+        for (const h of hits(ev, f, /\bif\s*\(\s*(\w+)\.data\s*===\s*false\s*\)/)) {
+          const call = c.match(new RegExp(`\\b${h.m[1]}\\s*=\\s*await\\s+[\\w.]+\\.rpc\\(\\s*['"\`](\\w+)`))?.[1];
+          if (call && /verify|check|valid|auth|secret|cron/i.test(call)) found.push(`${at(h)}: rejects only when ${call} returns false; if the call errors, data is null and the request goes through`);
+        }
+        const job = (ev.crons ?? []).find((x) => f === x.target || f.startsWith(`${x.target}/`) || (x.target.startsWith('/') && new RegExp(`${esc(x.target.slice(1))}[/.]`).test(f)));
+        if (job) for (let i = before; i < found.length; i++) found[i] += ` (the ${job.source} job "${job.name}" calls it on schedule ${job.schedule})`;
+      }
+      // SQL check functions that return true while the stored secret is null or empty.
+      for (const fn of ev.schema?.functions?.values() ?? []) {
+        if (!/verify|check|valid|auth|secret|cron/i.test(fn.name) || !/returns\s+bool/i.test(fn.body)) continue;
+        const body = fn.body.replace(/\s+/g, ' ');
+        if (!SECRETISH.test(body)) continue;
+        const open = body.match(/coalesce\([^;]*?,\s*''\s*\)\s*=\s*''\s+or\b|\bor\s+coalesce\([^;]*?,\s*''\s*\)\s*=\s*''|\b[\w.]+\s+is\s+null\s+or\b|\bif\s+[\w.]+\s+is\s+null\s+(?:or\s+[\w.]+\s*=\s*''\s+)?then\s+return\s+true/i);
+        if (open) found.push(`${fn.file}:${fn.line}: database function ${fn.name} returns true while the stored secret is empty`);
+      }
+      if (!found.length) return pass('No shared-secret check found that lets requests through when the secret is unset.');
+      return {
+        status: 'warn',
+        detail: `${found.length} shared-secret check(s) let every request through when the secret is not set${found.some((x) => /data is null/.test(x)) ? ', or when the check itself fails' : ''}. If the variable is missing in production (a new environment, a renamed key, a failed deploy), anyone who knows the URL can run the job.`,
+        fix: 'Refuse the request when the secret is unset or the check errors: "if (!secret || given !== secret) return 401" in code, "if (ok.error || ok.data !== true) return 401" after an RPC check, and in SQL return false when the stored secret is null or empty.',
+        evidence: found,
+      };
+    },
+  },
+
   // ======================= Denial of wallet and paid-API abuse
   {
     id: 'code-paid-api-auth',
@@ -595,10 +744,12 @@ export const checks = [
     fix: 'Check the session at the top of each route that calls a paid API (for example "const user = await getUser(); if (!user) return new Response(null, { status: 401 })"), or protect the route in middleware.',
     rules: wallet('LLM10:2025 Unbounded Consumption; API4:2023, API6:2023'),
     run: (ev) => {
-      const open = routes(ev).map((f) => [f, paidIn(ev, f)]).filter(([f, p]) => p.length && !hasAuth(ev, f) && !/webhook|cron/i.test(f));
+      const unauth = routes(ev).map((f) => [f, paidIn(ev, f)]).filter(([f, p]) => p.length && !hasAuth(ev, f) && !/webhook|cron/i.test(f));
+      const queued = unauth.filter(([f]) => queueClaim(ev, f));
+      const open = unauth.filter(([f]) => !queueClaim(ev, f));
       const paid = routes(ev).filter((f) => paidIn(ev, f).length);
       if (!paid.length) return pass('No server route calls a paid AI, SMS, email or maps API.');
-      if (!open.length) return pass(`${paid.length} route(s) call a paid API, and each reads the signed-in user or sits behind auth middleware.`);
+      if (!open.length) return pass(`${paid.length} route(s) call a paid API. ${queued.length ? `${queued.length} need${queued.length === 1 ? 's' : ''} no login because ${queued.length === 1 ? 'it only sends' : 'they only send'} items claimed from a queue, so calling again cannot send more than was queued (whoever can add to the queue sets the cost). The others read the signed-in user or sit` : 'Each reads the signed-in user or sits'} behind auth middleware.`, queued.map(([f]) => `${f}: ${queueClaim(ev, f)}`));
       return { status: 'warn', detail: `${open.length} route(s) call a paid API with no login check the scan could find. Anyone who finds the URL can call it in a loop and you pay for every call.`, fix: `Require a signed-in user in ${list(open.map(([f]) => f), 3)} before the paid call. If the route must be public (a contact form, a demo), add a CAPTCHA and a strict per-IP limit.`, evidence: open.map(([f, p]) => `${f}: calls ${list(p)}`) };
     },
   },
@@ -611,8 +762,9 @@ export const checks = [
     run: (ev) => {
       const paid = routes(ev).filter((f) => paidIn(ev, f).length && !/webhook|cron/i.test(f));
       if (!paid.length) return pass('No server route calls a paid AI, SMS, email or maps API.');
-      const open = paid.filter((f) => !hasRate(ev, f));
-      if (!open.length) return pass(`${paid.length} route(s) call a paid API and each has a rate limit or usage counter.`);
+      const queued = paid.filter((f) => !hasRate(ev, f) && queueClaim(ev, f));
+      const open = paid.filter((f) => !hasRate(ev, f) && !queueClaim(ev, f));
+      if (!open.length) return pass(`${paid.length} route(s) call a paid API. ${queued.length ? `${queued.length} only send${queued.length === 1 ? 's' : ''} items claimed from a queue, so repeat calls cannot spend more than was queued (whoever can add to the queue sets the cost). The others have` : 'Each has'} a rate limit or usage counter.`, queued.map((f) => `${f}: ${queueClaim(ev, f)}`));
       return { status: 'warn', detail: `${open.length} route(s) call a paid API with no rate limit or usage quota in the code. One user, or a stolen session, can spend without limit.`, fix: `Add a per-user rate limit and a daily cap to ${list(open, 3)}, and set a monthly spend limit in each provider's dashboard.`, evidence: open.map((f) => `${f}: calls ${list(paidIn(ev, f))}`) };
     },
   },
@@ -862,7 +1014,7 @@ export const checks = [
         }
       }
       if (!found.length) return pass('No route writes a whole request body to the database.');
-      const risky = [...sqlTables(ev).values()].filter((t) => t.cols.some((c) => /^(role|is_admin|admin|plan|tier|credits|balance|is_pro|subscription\w*|verified|stripe_customer_id|user_id|owner_id)$/.test(c)));
+      const risky = [...sqlTables(ev).values(), ...(ev.schema?.prisma ?? []).map((m) => ({ cols: m.fields.map((f) => f.column) }))].filter((t) => t.cols.some((c) => /^(role|is_admin|admin|plan|tier|credits|balance|is_pro|subscription\w*|verified|stripe_customer_id|user_id|owner_id)$/.test(c)));
       return { status: 'warn', detail: `${found.length} place(s) write the request body straight into the database. A user can add fields the form never shows${risky.length ? `, such as ${list([...new Set(risky.flatMap((t) => t.cols.filter((c) => /^(role|is_admin|admin|plan|tier|credits|balance|is_pro|verified|user_id|owner_id)$/.test(c))))], 4)}` : ', such as role, plan or credits'}.`, fix: `List the allowed fields explicitly in ${list([...new Set(found.map((x) => x.split(':')[0]))], 3)}, for example "const { name, bio } = body; await db.update({ name, bio })".`, evidence: found };
     },
   },
@@ -1362,14 +1514,14 @@ export const checks = [
       for (const f of src(ev)) {
         const c = code(ev, f);
         if (SANITIZE.test(c)) continue;
-        for (const h of hits(ev, f, /dangerouslySetInnerHTML\s*=\s*\{\s*\{\s*__html\s*:\s*([^}]+)\}/)) {
-          const v = h.m[1].trim();
-          if (/^(['"`][^$]*['"`]|JSON\.stringify\(|jsonLd|structuredData|schema)/.test(v)) continue;
+        for (const h of hits(ev, f, /dangerouslySetInnerHTML\s*=\s*\{\s*\{\s*__html\s*:\s*/)) {
+          const v = exprAt(c, h.index + h.m[0].length).trim();
+          if (/^(JSON\.stringify\(|jsonLd|structuredData|schema)/.test(v) || constExpr(ev, f, v)) continue;
           found.push(`${at(h)}: dangerouslySetInnerHTML with ${v.slice(0, 40)}`);
         }
-        for (const h of hits(ev, f, /\.(innerHTML|outerHTML)\s*\+?=\s*(?!['"`][^$]*['"`]\s*;)([^;\n]+)|document\.write\(\s*(?!['"])|insertAdjacentHTML\(\s*['"]\w+['"]\s*,\s*(?!['"`][^$]*['"`])/)) {
-          if (h.m[2] && /^\s*['"`]{2}\s*$/.test(h.m[2])) continue;
-          found.push(`${at(h)}: ${h.m[0].slice(0, 50)}`);
+        for (const h of hits(ev, f, /\.(innerHTML|outerHTML)\s*\+?=\s*|document\.write\(\s*(?!['"])|insertAdjacentHTML\(\s*['"]\w+['"]\s*,\s*(?!['"`][^$]*['"`])/)) {
+          if (h.m[1] && constExpr(ev, f, exprAt(c, h.index + h.m[0].length))) continue;
+          found.push(`${at(h)}: ${c.slice(h.index, h.index + 50).split('\n')[0]}`);
         }
         for (const h of hits(ev, f, /rehype-raw|rehypeRaw/)) found.push(`${at(h)}: rehype-raw renders raw HTML from Markdown with no rehype-sanitize`);
         for (const h of hits(ev, f, /\bv-html\s*=/)) found.push(`${at(h)}: v-html`);
@@ -1844,6 +1996,54 @@ export const checks = [
       if (!found.length) return pass(`${installed(ev).length} installed package(s) checked against a short list of widely exploited advisories; none matched. Run npm audit for the full picture.`);
       const status = found.some((x) => x.sev === 'fail') ? 'fail' : 'warn';
       return { status, detail: `${found.length} installed package version(s) have a well-known, published vulnerability.`, fix: `Update ${list([...new Set(found.map((x) => x.text.split('@')[0]))], 4)} to a fixed version (npm install <name>@latest), then run npm audit for anything this short list does not cover.`, evidence: found.map((x) => x.text) };
+    },
+  },
+  {
+    id: 'code-known-vulns',
+    area: 'Security',
+    title: 'No installed package version is listed in the OSV vulnerability database',
+    fix: 'Update each listed package to the version named after "fixed in", reinstall to refresh the lockfile, and rescan. Run "node scripts/update-osv.mjs" weekly so the local copy of the database stays current.',
+    rules: sec('A03:2025 Software Supply Chain Failures'),
+    run: (ev) => {
+      const dir = ev.osvDir ?? OSV_DIR;
+      const lock = ev.lock ?? [];
+      if (!lock.length) return pass('No lockfile found, so installed versions cannot be read. See the lockfile check.');
+      const ecos = [...new Set(lock.map((p) => p.ecosystem ?? 'npm'))];
+      const loaded = Object.fromEntries(ecos.map((e) => [e, osvData(dir, e)]).filter(([, d]) => d));
+      const missing = ecos.filter((e) => !loaded[e]);
+      const update = `node scripts/update-osv.mjs ${missing.join(' ')}`.trim();
+      if (!Object.keys(loaded).length) return { status: 'manual', detail: `The scan has no local copy of the OSV vulnerability database for ${list(ecos)}, so it could not look up the ${lock.length} installed package versions. Scans never download it themselves.`, fix: `Run "${update}" in the Launch Check folder (it downloads the database once), then rescan. Or run "npm audit" or OSV-Scanner in the project.` };
+      const found = [];
+      for (const p of lock) {
+        const eco = p.ecosystem ?? 'npm';
+        const advisories = loaded[eco]?.byName.get(eco === 'PyPI' ? pyName(p.name) : p.name) ?? [];
+        for (const a of advisories) {
+          if (!osvAffects(p.version, a)) continue;
+          const serious = a.severity === 'MALICIOUS' || a.severity === 'CRITICAL' || a.severity === 'HIGH';
+          const fixedIn = a.fixed.filter((v) => cmpVersion(v, p.version) > 0).sort(cmpVersion)[0];
+          found.push({
+            name: p.name,
+            fail: serious && !p.dev,
+            text: `${p.name}@${p.version}${eco === 'npm' ? '' : ` (${eco})`}${p.dev ? ', development only' : ''}: ${a.severity === 'MALICIOUS' ? 'malware' : (a.severity ?? 'unrated').toLowerCase()}, ${a.summary || a.id} (${[a.id, ...a.aliases].join(', ')})${fixedIn ? `; fixed in ${fixedIn}` : '; no fixed version yet'}`,
+          });
+        }
+      }
+      const ages = Object.values(loaded).map((d) => Math.floor((Date.now() - Date.parse(d.data.fetchedAt)) / 864e5));
+      const age = Math.max(...ages);
+      const note = `${missing.length ? ` No local copy for ${list(missing)}; run "${update}" to add it.` : ''}${age > 30 ? ` The local copy is ${age} days old; run "node scripts/update-osv.mjs" to refresh it.` : ''}`;
+      if (!found.length) {
+        const checked = lock.filter((p) => loaded[p.ecosystem ?? 'npm']).length;
+        if (age > 30 || missing.length) return { status: 'manual', detail: `${checked} installed package version(s) checked against the OSV database; none matched.${note}`, fix: `Run "${missing.length ? update : 'node scripts/update-osv.mjs'}" and rescan.` };
+        return pass(`${checked} installed package version(s) checked against the OSV database (downloaded ${age} day(s) ago); none has a published advisory.`);
+      }
+      found.sort((a, b) => b.fail - a.fail);
+      const names = [...new Set(found.map((x) => x.name))];
+      return {
+        status: found.some((x) => x.fail) ? 'fail' : 'warn',
+        detail: `${found.length} published advisor${found.length === 1 ? 'y applies' : 'ies apply'} to ${names.length} installed package(s)${found.some((x) => x.fail) ? ', including high or critical ones in code that ships' : ''}.${note}`,
+        fix: `Update ${list(names, 4)} to the "fixed in" version shown, reinstall, and rescan. Where no fix exists, replace the package.`,
+        evidence: found.slice(0, 20).map((x) => x.text).concat(found.length > 20 ? [`and ${found.length - 20} more`] : []),
+      };
     },
   },
   {

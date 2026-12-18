@@ -1,4 +1,7 @@
 // Cases for checks/code-security.mjs. Each runs the real project collector on a few small files.
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { project } from './build.mjs';
 
 const NEXT = { name: 'app', dependencies: { next: '15.5.7', react: '19.2.1' } };
@@ -7,6 +10,20 @@ const c = (id, name, files, want) => ({ id, name, evidence: () => project({ 'pac
 const lock = (pkgs) => ({ name: 'app', lockfileVersion: 3, packages: { '': {}, ...Object.fromEntries(pkgs.map(([n, v, extra]) => [`node_modules/${n}`, { version: v, ...extra }])) } });
 const MIG = 'supabase/migrations/001_init.sql';
 const route = (body) => ({ 'app/api/x/route.ts': body });
+// A local OSV copy in the shape scripts/update-osv.mjs writes.
+const osv = (ecosystems) => {
+  const dir = mkdtempSync(join(tmpdir(), 'osv-'));
+  for (const [ecosystem, packages] of Object.entries(ecosystems)) writeFileSync(join(dir, `${ecosystem}.json`), JSON.stringify({ ecosystem, fetchedAt: new Date().toISOString(), records: 1, packages }));
+  return dir;
+};
+const OSV = osv({
+  npm: {
+    lodash: [{ id: 'GHSA-p6mc-m468-83gw', aliases: ['CVE-2020-8203'], summary: 'Prototype Pollution in lodash', severity: 'HIGH', ranges: [[{ introduced: '3.7.0' }, { fixed: '4.17.19' }]], versions: [], fixed: ['4.17.19'] }],
+    next: [{ id: 'GHSA-pre', aliases: [], summary: 'Canary-only bug', severity: 'MODERATE', ranges: [[{ introduced: '15.0.0-canary.0' }, { last_affected: '15.0.0-rc.1' }]], versions: [], fixed: [] }],
+  },
+  PyPI: { Django: [{ id: 'PYSEC-2023-225', aliases: ['CVE-2023-46695'], summary: 'Denial of service in UsernameField', severity: null, ranges: [], versions: ['4.2.6', '4.2.5'], fixed: ['4.2.7'] }] },
+});
+const withOsv = (files, dir = OSV) => async () => ({ ...(await project({ 'package.json': NEXT, ...files })), osvDir: dir });
 
 export const cases = [
   // ---------- Supabase policies
@@ -47,6 +64,54 @@ alter view order_list set (security_invoker = true);` }, 'pass'),
   c('code-supabase-definer-functions', 'definer RPC with no caller check warns', { [MIG]: `create or replace function public.get_all_emails() returns setof text language sql security definer as $$ select email from auth.users; $$;` }, 'warn'),
   c('code-supabase-definer-functions', 'definer RPC revoked from anon passes', { [MIG]: `create function public.admin_stats() returns int language sql security definer as $$ select 1; $$;
 revoke execute on function public.admin_stats from public, anon;` }, 'pass'),
+
+  c('code-supabase-definer-functions', 'revoked from PUBLIC only still warns: Supabase grants anon directly', { [MIG]: `create function public.admin_stats() returns int language sql security definer as $$ select 1; $$;
+revoke all on function public.admin_stats() from public;` }, 'warn'),
+  c('code-supabase-definer-functions', 'a later grant to anon reopens a revoked function', { [MIG]: `create function public.list_users() returns setof text language sql security definer as $$ select email from auth.users; $$;
+revoke execute on function public.list_users() from public, anon, authenticated;
+grant execute on function public.list_users() to anon;` }, 'warn'),
+  c('code-supabase-definer-functions', 'drop and re-create after a revoke restores the default grant', { [MIG]: `create function public.list_users() returns setof text language sql security definer as $$ select 1; $$;
+revoke execute on function public.list_users() from public, anon;
+drop function public.list_users();
+create function public.list_users() returns setof text language sql security definer as $$ select email from auth.users; $$;` }, 'warn'),
+  c('code-supabase-definer-functions', 'false alarm: create or replace keeps an earlier revoke, and one revoke can name several functions', { [MIG]: `create function public.a(x int) returns int language sql security definer as $$ select 1; $$;
+create function public.b() returns int language sql security definer as $$ select 2; $$;
+revoke execute on function public.a(int), public.b() from public, anon;
+create or replace function public.a(x int) returns int language sql security definer as $$ select 3; $$;` }, 'pass'),
+  c('code-supabase-definer-functions', 'false alarm: default privileges revoked before the function is created', { [MIG]: `alter default privileges in schema public revoke execute on functions from public, anon;
+create function public.a() returns int language sql security definer as $$ select 1; $$;` }, 'pass'),
+
+  // ---------- shared secrets that fail open
+  c('code-secret-unset-open', 'cron route checks the secret only when it is set', route("export async function GET(req) {\n  const secret = process.env.CRON_SECRET;\n  if (secret && req.headers.get('authorization') !== secret) return new Response(null, { status: 401 });\n  await runJobs();\n}"), 'warn'),
+  c('code-secret-unset-open', 'verify helper returns true when the secret is missing', { 'server/verify.js': "export function verifyWebhook(req) {\n  const expected = process.env.WEBHOOK_SECRET;\n  if (!expected) return true;\n  return req.headers['x-signature'] === expected;\n}" }, 'warn'),
+  c('code-secret-unset-open', 'SQL verify function and an RPC check that ignores errors', {
+    [MIG]: `create function public.verify_cron(p_secret text) returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select cron_secret from private.app_config where id = 1), '') = ''
+      or coalesce((select cron_secret from private.app_config where id = 1), '') = coalesce(p_secret, '');
+$$;`,
+    'supabase/functions/sweep/index.ts': "Deno.serve(async (req) => {\n  const cronOk = await admin.rpc('verify_cron', { p_secret: req.headers.get('x-cron-secret') ?? '' });\n  if (cronOk.data === false) return Response.json({ error: 'Not allowed.' }, { status: 401 });\n  return Response.json({ ok: true });\n});",
+  }, 'warn'),
+  c('code-secret-unset-open', 'false alarm: checks that refuse when the secret is missing pass', {
+    'supabase/functions/shippo-webhook/index.ts': "Deno.serve(async (req) => {\n  const token = Deno.env.get('SHIPPO_WEBHOOK_TOKEN');\n  const given = new URL(req.url).searchParams.get('token') ?? '';\n  if (!token || given !== token) return Response.json({ error: 'Not allowed.' }, { status: 401 });\n  return Response.json({ ok: true });\n});",
+    'supabase/functions/stripe-webhook/index.ts': "Deno.serve(async (req) => {\n  const secret = Deno.env.get('STRIPE_WEBHOOK_SECRET');\n  if (!secret) return new Response('Missing secret', { status: 500 });\n  return new Response('ok');\n});",
+    'src/lib/push.ts': "export async function unregister() { const savedToken = await load(); if (!savedToken) return; await drop(savedToken); }",
+  }, 'pass'),
+
+  // ---------- PII readable by anon
+  c('code-supabase-anon-pii', 'public-profile policy exposes email to signed-out visitors', { [MIG]: `create table profiles (id uuid primary key, handle text, email text, is_public boolean);
+alter table profiles enable row level security;
+create policy "public profiles" on profiles for select using (is_public);` }, 'warn'),
+  c('code-supabase-anon-pii', 'policy written for anon on a table with phone numbers', { [MIG]: `create table sellers (id uuid primary key, name text, phone text, status text);
+alter table sellers enable row level security;
+create policy "browse" on sellers for select to anon using (status = 'active');` }, 'warn'),
+  c('code-supabase-anon-pii', 'false alarm: anon may only select the public columns', { [MIG]: `create table profiles (id uuid primary key, handle text, email text, is_public boolean);
+alter table profiles enable row level security;
+create policy "public profiles" on profiles for select using (is_public);
+revoke select on profiles from anon;
+grant select (id, handle) on profiles to anon;` }, 'pass'),
+  c('code-supabase-anon-pii', 'false alarm: the policy is for signed-in owners only', { [MIG]: `create table profiles (id uuid primary key, email text);
+alter table profiles enable row level security;
+create policy "own" on profiles for select to authenticated using (auth.uid() = id);` }, 'pass'),
 
   // ---------- buckets
   c('code-storage-buckets', 'public avatars bucket passes', { [MIG]: `insert into storage.buckets (id, name, public, file_size_limit) values ('avatars', 'avatars', true, 1048576);` }, 'pass'),
@@ -103,6 +168,9 @@ service cloud.firestore { match /databases/{database}/documents {
   c('code-paid-api-auth', 'OpenAI route with no login warns', route("import OpenAI from 'openai';\nexport async function POST(req) { const { prompt } = await req.json(); return Response.json(await new OpenAI().chat.completions.create({ model: 'gpt-4o', messages: [{ role: 'user', content: prompt }], max_tokens: 500 })); }"), 'warn'),
   c('code-paid-api-auth', 'OpenAI route that reads the user passes', route("import OpenAI from 'openai';\nimport { auth } from '@clerk/nextjs/server';\nexport async function POST(req) { const { userId } = await auth(); if (!userId) return new Response(null, { status: 401 }); }"), 'pass'),
   c('code-paid-api-auth', 'false alarm: outbound Authorization header to OpenAI does not count as a login, but middleware protecting /api does', { 'app/api/x/route.ts': "export async function POST(req) { await fetch('https://api.openai.com/v1/chat/completions', { headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` } }); }", 'middleware.ts': "import { clerkMiddleware } from '@clerk/nextjs/server';\nexport default clerkMiddleware(async (auth) => { await auth.protect(); });\nexport const config = { matcher: ['/(api|trpc)(.*)'] };" }, 'pass'),
+  c('code-paid-api-auth', 'false alarm: a public worker that only sends emails it claims from a queue passes', { 'supabase/functions/send-emails/index.ts': "import { Resend } from 'resend';\nDeno.serve(async () => {\n  const { data: rows } = await admin.rpc('claim_pending_emails', { n: 20 });\n  for (const row of rows ?? []) await new Resend(k).emails.send({ to: row.email });\n  return new Response('ok');\n});" }, 'pass'),
+  c('code-paid-api-auth', 'a public route that sends whatever it is given still warns', { 'supabase/functions/send-email/index.ts': "import { Resend } from 'resend';\nDeno.serve(async (req) => {\n  const { to } = await req.json();\n  const { data } = await admin.rpc('log_email', { to });\n  await new Resend(k).emails.send({ to });\n  return new Response('ok');\n});" }, 'warn'),
+  c('code-paid-api-rate-limit', 'false alarm: a worker that selects pending rows and marks them sent passes', route("import twilio from 'twilio';\nexport async function POST() {\n  const { data } = await supabase.from('sms_outbox').select('*').eq('status', 'pending').limit(50);\n  for (const m of data) { await client.messages.create({ to: m.to, body: m.body }); await supabase.from('sms_outbox').update({ status: 'sent' }).eq('id', m.id); }\n}"), 'pass'),
   c('code-paid-api-rate-limit', 'paid route with Upstash limiter passes', route("import Anthropic from '@anthropic-ai/sdk';\nimport { Ratelimit } from '@upstash/ratelimit';\nexport async function POST(req) { const { success } = await ratelimit.limit(ip); }"), 'pass'),
   c('code-paid-api-rate-limit', 'paid route with no limiter warns', route("import { Resend } from 'resend';\nexport async function POST(req) { await new Resend(k).emails.send({}); }"), 'warn'),
 
@@ -275,6 +343,9 @@ service cloud.firestore { match /databases/{database}/documents {
   // ---------- raw HTML
   c('code-raw-html', 'dangerouslySetInnerHTML with a message warns', { 'components/Msg.tsx': "'use client';\nexport const M = ({ message }) => <div dangerouslySetInnerHTML={{ __html: message.content }} />;" }, 'warn'),
   c('code-raw-html', 'sanitized HTML passes', { 'components/Msg.tsx': "'use client';\nimport DOMPurify from 'dompurify';\nexport const M = ({ m }) => <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(m) }} />;" }, 'pass'),
+  c('code-raw-html', 'false alarm: a template built only from constants in the same file passes', { 'src/lib/badges.web.ts': "const stops = (colors: [number, string][]) =>\n  colors.map(([at, c]) => `<stop offset=\"${at}\" stop-color=\"${c}\"/>`).join('');\nconst gold = stops([\n  [0, '#B97A2C'],\n  [1, '#A96B25'],\n]);\nconst IDS = ['betagear', 'goldcheck'];\nexport function setup() {\n  const el = document.createElement('div');\n  el.innerHTML = `<svg><defs>${IDS\n    .map((id) => `<linearGradient id=\"${id}\">${gold}</linearGradient>`)\n    .join('')}</defs></svg>`;\n}" }, 'pass'),
+  c('code-raw-html', 'a template with a value bound from user data warns', { 'src/lib/card.web.ts': "const BADGE = '<b>new</b>';\nexport function render(el, user) {\n  const name = user.name;\n  el.innerHTML = `${BADGE}<span>${name}</span>`;\n}" }, 'warn'),
+  c('code-raw-html', 'a template mapping over an argument warns', { 'src/lib/list.web.ts': "export function show(el, items) {\n  el.innerHTML = items.map((i) => `<li>${i.title}</li>`).join('');\n}" }, 'warn'),
   c('code-raw-html', 'false alarm: JSON-LD script passes', { 'app/page.tsx': "export default function P() { return <script type=\"application/ld+json\" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld) }} />; }" }, 'pass'),
 
   // ---------- eval
@@ -372,6 +443,14 @@ service cloud.firestore { match /databases/{database}/documents {
   c('code-vulnerable-deps', 'Next 15.2.0 (RSC RCE) fails', { 'package-lock.json': lock([['next', '15.2.0']]) }, 'fail'),
   c('code-vulnerable-deps', 'patched versions pass', { 'package-lock.json': lock([['next', '15.5.7'], ['lodash', '4.17.21'], ['axios', '1.12.0']]) }, 'pass'),
   c('code-vulnerable-deps', 'old lodash warns', { 'package-lock.json': lock([['lodash', '4.17.15']]) }, 'warn'),
+  { id: 'code-known-vulns', name: 'no local OSV copy asks for the update command', evidence: withOsv({ 'package-lock.json': lock([['lodash', '4.17.15']]) }, mkdtempSync(join(tmpdir(), 'osv-'))), want: 'manual' },
+  { id: 'code-known-vulns', name: 'lodash inside an advisory range fails', evidence: withOsv({ 'package-lock.json': lock([['lodash', '4.17.15']]) }), want: 'fail' },
+  { id: 'code-known-vulns', name: 'Django version listed for PyPI warns (no severity given)', evidence: withOsv({ 'requirements.txt': 'django==4.2.6\n' }), want: 'warn' },
+  { id: 'code-known-vulns', name: 'false alarm: the fixed version and a release after a canary-only range pass', evidence: withOsv({ 'package-lock.json': lock([['lodash', '4.17.19'], ['next', '15.0.0']]), 'requirements.txt': 'django==4.2.7\n' }), want: 'pass' },
+  { id: 'code-known-vulns', name: 'vulnerable package used only in development warns', evidence: withOsv({ 'package-lock.json': lock([['lodash', '4.0.0', { dev: true }]]) }), want: 'warn' },
+  c('code-vulnerable-deps', 'old lodash in yarn.lock warns', { 'yarn.lock': 'lodash@^4.17.15:\n  version "4.17.15"\n  resolved "https://registry.yarnpkg.com/lodash"\n' }, 'warn'),
+  c('code-vulnerable-deps', 'old axios in pnpm-lock.yaml warns', { 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n\npackages:\n\n  axios@1.6.0:\n    resolution: {integrity: sha512-x}\n" }, 'warn'),
+  c('code-vulnerable-deps', 'false alarm: a Dart package that shares an npm name is not matched', { 'pubspec.lock': 'packages:\n  ws:\n    dependency: "direct main"\n    source: hosted\n    version: "7.0.0"\n' }, 'pass'),
 
   // ---------- compromised
   c('code-compromised-packages', 'hijacked debug 4.4.2 fails', { 'package-lock.json': lock([['debug', '4.4.2']]) }, 'fail'),

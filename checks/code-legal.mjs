@@ -667,7 +667,7 @@ export const checks = [
       const up = grep(ev, UPLOAD);
       if (!up.length) return { status: 'pass', detail: 'No user upload code found.' };
       const DMCA = /dmca|copyright agent|designated agent|copyright infringement|takedown/i;
-      const terms = [...grepUi(ev, DMCA), ...(DMCA.test(ev.privacyPolicy?.text ?? '') ? ['privacy policy'] : [])];
+      const terms = [...grepUi(ev, DMCA), ...(DMCA.test(ev.privacyPolicy?.text ?? '') ? ['privacy policy'] : []), ...(DMCA.test(ev.legalDocs?.terms?.text ?? '') ? [ev.legalDocs.terms.file] : [])];
       return { status: 'manual', detail: `People can upload files or images (${names(up)}).${terms.length ? ` Copyright or takedown wording found in ${names(terms)}.` : ' No DMCA or takedown wording found in the app.'}`, fix: `Have you registered a DMCA designated agent at dmca.copyright.gov, and is the registration less than 3 years old? Without it you lose the safe harbor for what users upload. Also confirm the terms name a takedown address${terms.length ? '' : ' (none found in the app)'} and that reported intimate images are removed within 48 hours.`, evidence: where(ev, up, UPLOAD) };
     },
   },
@@ -773,10 +773,12 @@ export const checks = [
       if (/GPL|SSPL/i.test(own)) return { status: 'pass', detail: `The project is itself licensed ${own}, so copyleft dependencies fit.` };
       const lock = ev.lock ?? [];
       if (!lock.length) {
-        if (prodDeps(ev).length) return { status: 'manual', detail: 'The project has npm dependencies but no package-lock.json, so the scan could not read their licences.', fix: 'Run "npx license-checker --production --summary" and look for GPL, AGPL, SSPL and LGPL.' };
-        if (ev.files.some((f) => /pubspec\.yaml$|build\.gradle(\.kts)?$/.test(f))) return { status: 'manual', detail: 'The scan reads licences from package-lock.json only, and this project uses Flutter or Gradle packages.', fix: 'List licences with "flutter pub deps" plus a licence tool, or the Gradle license plugin, and look for GPL, AGPL and SSPL.' };
+        if (prodDeps(ev).length) return { status: 'manual', detail: 'The project has npm dependencies but no lockfile, so the scan could not read their licences.', fix: 'Run "npx license-checker --production --summary" and look for GPL, AGPL, SSPL and LGPL.' };
+        if (ev.files.some((f) => /pubspec\.yaml$|build\.gradle(\.kts)?$/.test(f))) return { status: 'manual', detail: 'The project uses Flutter or Gradle packages but has no lockfile the scan can read, so it could not list their licences.', fix: 'List licences with "flutter pub deps" plus a licence tool, or the Gradle license plugin, and look for GPL, AGPL and SSPL.' };
         return { status: 'pass', detail: 'No third-party packages to check.' };
       }
+      // Lockfiles outside npm (and yarn or pnpm projects that are not installed) record no licences.
+      const unread = [...new Set(lock.filter((p) => !p.dev).map((p) => p.ecosystem ?? 'npm'))].filter((eco) => { const all = lock.filter((p) => !p.dev && (p.ecosystem ?? 'npm') === eco); return all.filter((p) => !p.license).length > all.length / 2; });
       const shipped = lock.filter((p) => !p.dev && p.license && !/\bOR\b/i.test(p.license) && !/exception/i.test(p.license));
       const strong = shipped.filter((p) => /\b(AGPL|SSPL)|Commons Clause|BUSL|Elastic-2/i.test(p.license));
       const gpl = shipped.filter((p) => /(^|[^L])GPL/i.test(p.license) && !strong.includes(p));
@@ -784,6 +786,8 @@ export const checks = [
       const fmt = (p) => `${p.name}@${p.version} (${p.license})`;
       if (strong.length) return { status: 'fail', detail: `${strong.length} shipped package(s) carry a licence that requires releasing your source or bars running it as a service: ${list(strong.map(fmt), 4)}.`, fix: `Replace ${list(strong.map((p) => p.name), 4)} with permissively licensed packages, or move them to devDependencies if only tooling uses them. AGPL applies even when users only reach the code over a network.`, evidence: strong.slice(0, 8).map(fmt) };
       if (gpl.length || lgpl.length) return { status: 'warn', detail: `${gpl.length + lgpl.length} shipped package(s) are GPL or LGPL: ${list([...gpl, ...lgpl].map(fmt), 4)}. Code that ships to phones or browsers is distributed, which triggers the GPL's source release terms.`, fix: `Replace ${list([...gpl, ...lgpl].map((p) => p.name), 4)} with permissively licensed packages, or confirm they run only on your server (GPL, not AGPL) and are never sent to users.`, evidence: [...gpl, ...lgpl].slice(0, 8).map(fmt) };
+      const TOOL = { npm: '"npx license-checker --production --summary" after installing', Pub: '"flutter pub deps" with a licence tool such as flutter_oss_licenses', CocoaPods: 'LicensePlist', RubyGems: '"bundle exec license_finder"', PyPI: '"pip-licenses"' };
+      if (unread.length) return { status: 'manual', detail: `${shipped.length ? `None of the ${shipped.length} shipped packages with a recorded licence is GPL, AGPL or SSPL, but the` : 'The'} ${list(unread)} lockfile records no licences, so the scan could not check ${lock.filter((p) => !p.dev && unread.includes(p.ecosystem ?? 'npm')).length} package(s).`, fix: `List their licences with ${list(unread.map((e) => TOOL[e] ?? 'a licence tool'))}, and look for GPL, AGPL and SSPL.` };
       return { status: 'pass', detail: `None of the ${shipped.length} shipped packages with a recorded licence is GPL, AGPL or SSPL.` };
     },
   },
@@ -796,7 +800,7 @@ export const checks = [
     run: (ev) => {
       if (!MOBILE(ev)) return { status: 'pass', detail: 'Not a mobile app. Web bundlers usually keep licence comments in the shipped files.' };
       const n = (ev.lock ?? []).filter((p) => !p.dev).length;
-      if (!n) return { status: 'pass', detail: 'No third-party npm packages recorded in package-lock.json.' };
+      if (!n) return { status: 'pass', detail: 'No third-party packages recorded in a lockfile.' };
       const NOTICE = /acknowledg(e)?ments|open[- ]source licen[cs]es|third[- ]party (notices|licen[cs]es|software)|OssLicenses|oss-licenses|licenses\.json|react-native-oss-license|license-checker|LicensePlist|aboutlibraries/i;
       const notes = [...grep(ev, NOTICE), ...grepData(ev, NOTICE), ...ev.files.filter((f) => /(^|\/)(THIRD[_-]PARTY|NOTICES?|LICENSES|licenses|acknowledgements)[\w.-]*$/i.test(f))];
       if (notes.length) return { status: 'pass', detail: `Licence notices found (${names(notes)}).` };

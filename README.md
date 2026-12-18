@@ -51,7 +51,7 @@ Downloading a tracker's code does not count as tracking. Only requests that send
 
 **The requests it makes.** Besides the four visits and the linked pages, the scan sends one plain GET to each of about 17 well-known paths that are often left exposed by mistake (such as `/.env`, `/.git/HEAD`, `/backup.zip`, `/swagger.json`) and to the source maps of a few of the site's own scripts. It first requests a page that cannot exist, so a site that answers every address with a normal page is not reported as exposed. It never sends forms, tries passwords, or load-tests a server. Any `KEY=value` lines it reads are masked before they reach the report.
 
-### App and web source projects (234 checks)
+### App and web source projects (237 checks)
 
 Works with Expo, React Native, Flutter, native iOS and native Android, and with web projects (Next.js, Vue, Svelte, Astro, plain Node, Python, Ruby, PHP, Go), including Supabase and Firebase setups, Terraform, Dockerfiles and email templates. It reads files and never runs the project's code. Test and fixture folders are left out, except from the search for secrets.
 
@@ -105,6 +105,15 @@ Many-site mode writes `index.html` (open this first), one report per site, and a
 0 8 * * 1 cd /path/to/launch-check && node scan.mjs --sites sites.txt --history history >> history/scan.log 2>&1
 ```
 
+**Known vulnerabilities.** Project scans compare every installed package version with a local copy of the OSV vulnerability database. Scans never download it. Run this once, then weekly:
+
+```bash
+node scripts/update-osv.mjs              # npm, Pub (Flutter) and PyPI, saved in .cache/osv/
+node scripts/update-osv.mjs RubyGems     # another ecosystem, named as OSV names it
+```
+
+Without it, that check asks you to run the command.
+
 **Exit codes**, for automated builds:
 
 | Code | Meaning |
@@ -131,6 +140,9 @@ Reports never use words like "compliant" or "guaranteed". The report writer refu
 | `engine.mjs` | The shared core: regions, `scanWebsite` and `scanProject` |
 | `collect.mjs`, `collect-extra.mjs` | Open a website and record the evidence: requests, cookies, page text, scripts, forms, linked legal pages, exposed-file requests and email records |
 | `collect-project.mjs` | Reads an app's source folder and records the evidence |
+| `lockfiles.mjs` | Reads installed versions from npm, yarn, pnpm, Flutter, CocoaPods, Bundler and Python lockfiles |
+| `schema.mjs` | Builds a database model from SQL migrations and Prisma files: tables, policies, functions and who may call or read them |
+| `scripts/update-osv.mjs` | Downloads the OSV vulnerability database into `.cache/osv/` for the known-vulnerabilities check |
 | `checks.mjs`, `app-checks.mjs`, `checks/*.mjs` | The check registries. Each check is a small function over the evidence and names the laws it relates to in each region. `checks/` holds one file per area: site security, US and EU site law, code security, store rules and code law |
 | `platforms.mjs` | Recognises the hosting platform and gives advice for it |
 | `cookie-db.mjs` | Loads the Open Cookie Database and caches it in `.cache/` for a month |
@@ -147,14 +159,13 @@ To add a check, add an entry to the file in `checks/` for its area, with the law
 npm test
 ```
 
-`test/bad-app` is a deliberately broken app with ten planted problems. The test fails if any check stops catching its problem. `test/cases/` holds about 870 small cases, and every check needs at least one where it passes and one where it does not. Another test fails if a check's text uses a word reports refuse, such as "legally", or if two checks share an id. Run `npm test` after changing a check.
+`test/bad-app` is a deliberately broken app with ten planted problems. The test fails if any check stops catching its problem. `test/cases/` holds about 900 small cases, and every check needs at least one where it passes and one where it does not. Another test fails if a check's text uses a word reports refuse, such as "legally", or if two checks share an id. Run `npm test` after changing a check.
 
 ## Roadmap
 
 - Read compiled `.ipa` and `.apk` files as well as source code.
 - A second accessibility engine (IBM Equal Access) and a keyboard-only test.
 - Visit sign-in, checkout and account pages, and read the second layer of consent banners.
-- Read yarn, pnpm and Flutter lockfiles, and check dependencies against an offline vulnerability list.
 - Scan from proxies in each region.
 
 ## Built on

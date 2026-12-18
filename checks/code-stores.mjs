@@ -86,7 +86,7 @@ const uniqFiles = (hits) => [...new Set(hits.map((h) => h.file))];
 
 const ver = (s) => { const m = String(s ?? '').match(/(\d+)\.(\d+)(?:\.(\d+))?/); return m ? [+m[1], +m[2], +(m[3] ?? 0)] : null; };
 const older = (a, b) => { for (let i = 0; i < 3; i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) < (b[i] ?? 0); return false; };
-const depVersion = (ev, name) => ver(ev.lock.find((p) => p.name === name)?.version) ?? ver(ev.deps[name]);
+const depVersion = (ev, name) => ver(ev.lock.find((p) => p.name === name && (p.ecosystem ?? 'npm') === 'npm')?.version) ?? ver(ev.deps[name]);
 
 const manifests = (ev) => ev.files.filter((f) => /AndroidManifest\.xml$/.test(f) && !/\/src\/(debug|androidTest|test)\//.test(f));
 const plists = (ev) => ev.files.filter((f) => /(^|\/)Info\.plist$/.test(f));
