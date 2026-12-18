@@ -85,7 +85,11 @@ export const checks = [
     area: 'Cookies and consent',
     title: 'No tracking before the visitor agrees',
     fix: 'Set the consent tool or tag manager to load trackers, and set their cookies, only after the visitor clicks accept.',
-    rules: [EU_COOKIE, { ...UK_COOKIE, cite: 'Reg. 6, as amended by the Data (Use and Access) Act 2025' }],
+    rules: [
+      EU_COOKIE, { ...UK_COOKIE, cite: 'Reg. 6, as amended by the Data (Use and Access) Act 2025' },
+      { region: 'CA-QC', law: 'Quebec private sector privacy act (Law 25): identifying, locating or profiling technology off by default', cite: 's. 8.1' },
+      { region: 'BR', law: 'LGPD; ANPD cookie guide (2022)', cite: 'Art. 7, I and Art. 8' },
+    ],
     run: (ev, regions = []) => {
       const { hosts, cookies } = trackingBeforeConsent(ev);
       if (!hosts.length && !cookies.length) return { status: 'pass', detail: 'While the page loaded and scrolled, before any click, it contacted no known tracker and set no tracking cookie.' };
@@ -117,6 +121,7 @@ export const checks = [
       { region: 'EU', law: 'ePrivacy Directive', cite: 'Art. 5(3), with GDPR Art. 7(3)' },
       { region: 'UK', law: 'PECR', cite: 'Reg. 6' },
       { region: 'US-CA', law: 'CCPA/CPRA (opt-out must be honoured; no dark patterns)', cite: 'Civ. Code 1798.120, 1798.140(l); CCPA Regs 7004' },
+      { region: 'BR', law: 'LGPD (consent can be withdrawn); ANPD cookie guide (2022)', cite: 'Art. 8 §5' },
     ],
     run: (ev) => {
       const t = ev.rejectTest;
@@ -177,6 +182,7 @@ export const checks = [
       { region: 'UK', law: 'UK GDPR', cite: 'Art. 12-13' },
       { region: 'US-CA', law: 'CalOPPA', cite: 'Cal. Bus. & Prof. Code 22575' },
       { region: 'US-CA', law: 'CCPA/CPRA', cite: 'Civ. Code 1798.130(a)(5)' },
+      { region: 'AU', law: 'Privacy Act 1988', cite: 'APP 1.3' },
     ],
     run: (ev) => {
       if (!ev.privacyPolicy) return { status: 'fail', detail: 'The home page has no link to a privacy policy.' };
@@ -290,6 +296,9 @@ export const checks = [
       { region: 'US-CA', law: 'Unruh Civil Rights Act (at least $4,000 per violation)', cite: 'Cal. Civ. Code 51, 52' },
       { region: 'EU', law: 'European Accessibility Act', cite: 'Directive (EU) 2019/882, EN 301 549' },
       { region: 'UK', law: 'Equality Act 2010', cite: 's. 20, 29' },
+      { region: 'CA', law: 'Ontario AODA (organisations with 50 or more employees: WCAG 2.0 AA)', cite: 'O. Reg. 191/11, s. 14' },
+      { region: 'AU', law: 'Disability Discrimination Act 1992 (AHRC points to WCAG 2.2 AA)', cite: 's. 24' },
+      { region: 'BR', law: 'Brazilian Inclusion Law (Law 13.146/2015)', cite: 'Art. 63' },
     ],
     run: (ev) => {
       const v = ev.axe.violations;

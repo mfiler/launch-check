@@ -1,4 +1,4 @@
-// One site:   node scan.mjs <url> [--json report.json] [--regions US,US-CA,UK,EU | all]
+// One site:   node scan.mjs <url> [--json report.json] [--regions US,US-CA,UK,EU,CA,CA-QC,AU,BR | all]
 // An app:     node scan.mjs --project path/to/app-source [--html report.html]
 // Code + site: node scan.mjs --project path/to/web-project --url https://example.com
 // Many sites: node scan.mjs --sites sites.txt [--out reports] [--regions ...]
@@ -108,7 +108,7 @@ if (sitesFile) {
 } else {
   const project = flag('--project');
   const url = flag('--url') ?? (args[0]?.startsWith('--') ? null : args[0]);
-  if (!url && !project) { console.error('Usage: node scan.mjs <url> [--json report.json] [--regions US,US-CA,UK,EU | all]\n       node scan.mjs --project <app source folder> [--url https://the-live-site]\n       node scan.mjs --sites sites.txt [--out reports | --history history]'); process.exit(2); }
+  if (!url && !project) { console.error('Usage: node scan.mjs <url> [--json report.json] [--regions US,US-CA,UK,EU,CA,CA-QC,AU,BR | all]\n       node scan.mjs --project <app source folder> [--url https://the-live-site]\n       node scan.mjs --sites sites.txt [--out reports | --history history]'); process.exit(2); }
   const report = project && url ? await scanCombined(project, url, regions) : project ? await scanProject(project, regions) : await scanOne(url);
   printReport(report);
   const jsonPath = flag('--json');

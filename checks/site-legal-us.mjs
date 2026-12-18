@@ -358,6 +358,7 @@ export const checks = [
       { region: 'US-CA', law: 'California Honest Pricing Law (SB 478)', cite: 'Civ. Code 1770(a)(29)' },
       { region: 'US', law: 'FTC Rule on Unfair or Deceptive Fees (live-event tickets and short-term lodging)', cite: '16 CFR Part 464' },
       { region: 'US', law: 'State junk-fee laws (e.g. Minnesota, Colorado)', cite: 'Minn. Stat. 325D.44, subd. 1a; Colo. HB25-1090' },
+      { region: 'AU', law: 'Australian Consumer Law (single total price)', cite: 's. 48' },
     ],
     run: (ev) => {
       const text = priceText(ev);

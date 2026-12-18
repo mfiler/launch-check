@@ -7,12 +7,13 @@ import { appChecks as baseAppChecks } from './app-checks.mjs';
 import { checks as siteSecurity } from './checks/site-security.mjs';
 import { checks as siteLegalUs } from './checks/site-legal-us.mjs';
 import { checks as siteLegalEu } from './checks/site-legal-eu.mjs';
+import { checks as intl } from './checks/intl.mjs';
 import { checks as codeSecurity } from './checks/code-security.mjs';
 import { checks as codeStores } from './checks/code-stores.mjs';
 import { checks as codeLegal } from './checks/code-legal.mjs';
 
 // Website checks read what collect.mjs records; app checks read a project folder.
-export const websiteChecks = [...baseWebsiteChecks, ...siteSecurity, ...siteLegalUs, ...siteLegalEu];
+export const websiteChecks = [...baseWebsiteChecks, ...siteSecurity, ...siteLegalUs, ...siteLegalEu, ...intl];
 export const appChecks = [...baseAppChecks, ...codeSecurity, ...codeStores, ...codeLegal];
 
 export const DISCLAIMER = 'An automated scan produced this report. It is not legal advice. A report with no issues found does not mean a site or app is compliant or safe from lawsuits, because the scan checks only what software can see. Have a qualified lawyer review anything that matters.';
@@ -23,6 +24,10 @@ export const JURISDICTIONS = {
   'US-CA': 'California',
   UK: 'United Kingdom',
   EU: 'European Union',
+  CA: 'Canada (federal laws, plus Ontario accessibility)',
+  'CA-QC': 'Quebec',
+  AU: 'Australia',
+  BR: 'Brazil',
 };
 // App stores are not places, but their rules apply to every app scan wherever it is sold.
 export const STORES = { 'App Store': 'Apple App Store rules', 'Google Play': 'Google Play rules' };
