@@ -193,7 +193,7 @@ export const checks = [
       // Many sites answer every address with HTTP 200, so read what the page says.
       if (NOT_FOUND.test(`${p.title ?? ''} ${(p.text ?? '').slice(0, 400)}`)) return { status: 'fail', detail: 'The privacy policy link opens a "page not found" page.', fix: relink, evidence: [p.url] };
       if ((p.text ?? '').length < 200) return { status: 'manual', detail: 'The privacy policy page loaded, but the scan read almost no text on it. The text may load in a way the scan cannot see.', fix: `Open ${p.url} and confirm it shows the full policy.`, evidence: [p.url] };
-      if (!/privacy|personal (data|information)/i.test(p.text)) return { status: 'fail', detail: 'The privacy policy link opens a page that never mentions privacy or personal data.', fix: relink, evidence: [p.url] };
+      if (!/privacy|personal (data|information)|datos personales|privacidad|données personnelles|vie privée|confidentialité|dados pessoais|privacidade|datenschutz|personenbezogen|persoonsgegevens|privacybeleid/i.test(p.text)) return { status: 'fail', detail: 'The privacy policy link opens a page that never mentions privacy or personal data.', fix: relink, evidence: [p.url] };
       if (p.offsite) return { status: 'manual', detail: `The privacy policy is hosted on another website (${hostOf(p.url)}).`, fix: `Confirm the policy at ${p.url} names this business and describes its own data use, not a vendor's.`, evidence: [p.url] };
       return { status: 'pass', detail: 'The privacy policy link opens a page about personal data.', evidence: [p.url] };
     },
