@@ -85,7 +85,7 @@ export async function probe(origin, scripts) {
   const out = [];
   for (const path of [...PROBE_PATHS, ...maps]) {
     try {
-      const res = await fetch(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(8000), headers: { 'user-agent': 'Mozilla/5.0 PrivacyScanner' } });
+      const res = await fetch(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(8000), headers: { 'user-agent': 'Mozilla/5.0 LaunchCheck' } });
       const body = res.status === 200 ? (await res.text()).slice(0, 600) : '';
       out.push({ path, status: res.status, type: res.headers.get('content-type') ?? '', length: Number(res.headers.get('content-length')) || body.length, sample: mask(body), sourceMap: path.endsWith('.map') });
     } catch (e) { out.push({ path, status: 0, type: '', length: 0, sample: '', error: e.name }); }

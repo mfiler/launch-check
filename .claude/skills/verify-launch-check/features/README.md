@@ -1,10 +1,10 @@
-# Privacy Scanner verification map
+# Launch Check verification map
 
-This directory is the maintained source for verifying what Privacy Scanner users can do. Read this index before driving the app, then use the matching feature file as the recipe.
+This directory is the maintained source for verifying what Launch Check users can do. Read this index before driving the app, then use the matching feature file as the recipe.
 
 ## Baseline preconditions
 
-- Launch an instance with `node $V launch --run <id>`. Here `V=.claude/skills/verify-privacy-scanner/scripts/verify.mjs`, and the repo root is the working directory.
+- Launch an instance with `node $V launch --run <id>`. Here `V=.claude/skills/verify-launch-check/scripts/verify.mjs`, and the repo root is the working directory.
 - Every run gets an empty data dir, its own report and upload folders, and its own fixture website ("Fixture Shop") at `{fixture}`.
 - `node $V doctor --run <id>` exits 0 and reports the expected `url`, `fixtureUrl` and commit.
 - `.cache/open-cookie-database.csv` exists, or the machine can reach raw.githubusercontent.com once.

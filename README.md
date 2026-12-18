@@ -1,6 +1,6 @@
-# Privacy Scanner
+# Launch Check
 
-Point it at a website or an app's source code. It checks for the privacy, cookie consent, accessibility, legal page and app store problems that most often lead to lawsuits, regulator fines or store rejections, and writes one plain-language report.
+Point it at a website or an app's source code before you launch. It checks for the privacy, security, money-leak, accessibility, consumer-law and app store problems that most often lead to lawsuits, regulator fines, surprise bills or store rejections, and writes one plain-language report. It is built for people who make sites and apps with AI tools and have no legal or security team.
 
 Each finding names the law or store rule it relates to, for the places you choose: the United States, California, the United Kingdom and the European Union. App scans always add Apple App Store and Google Play rules.
 
@@ -99,7 +99,7 @@ Many-site mode writes `index.html` (open this first), one report per site, and a
 **Weekly re-scans.** Add `--history history`. Each run gets its own folder, named by date and time, and is compared with the run before it, even one from the same day. The report then lists what changed, such as "a new tracking pixel appeared". To run it every Monday at 8am on a Mac or Linux machine, add this line with `crontab -e`, using your own paths:
 
 ```
-0 8 * * 1 cd /path/to/privacy-scanner && node scan.mjs --sites sites.txt --history history >> history/scan.log 2>&1
+0 8 * * 1 cd /path/to/launch-check && node scan.mjs --sites sites.txt --history history >> history/scan.log 2>&1
 ```
 
 **Exit codes**, for automated builds:

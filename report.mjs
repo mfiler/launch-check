@@ -136,7 +136,7 @@ ${groups}
   <dt>Rules for</dt><dd>${esc(regionList(report.regions))}${isApp ? ', App Store, Google Play' : ''}</dd>
   ${!isApp && report.platform ? `<dt>Runs on</dt><dd>${esc(report.platform)}</dd>` : ''}
 </dl>`;
-  const body = `${header(branding, isApp ? 'App privacy and store-review findings' : 'Website privacy and accessibility findings', '')}
+  const body = `${header(branding, isApp ? 'App launch check: privacy, security, store rules and law' : 'Website launch check: privacy, security, accessibility and law', '')}
 ${facts}
 ${report.blocked ? `<p class="blocked">The site blocked the automated scan (HTTP ${esc(report.httpStatus)}), so nothing below was checked. Rerun the scan from a different network, or check these items by hand.</p>` : ''}
 ${summary}

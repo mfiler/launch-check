@@ -1,7 +1,7 @@
 {
-  "name": "privacy-scanner",
+  "name": "launch-check",
   "version": "0.1.0",
-  "description": "Scan a website or app project for privacy, cookie consent, accessibility, legal page and app store problems across the US, California, UK and EU. Not legal advice.",
+  "description": "Check a website or app project before launch for privacy, security, money-leak, accessibility, consumer-law and app store problems across the US, California, UK and EU. Not legal advice.",
   "type": "module",
   "main": "engine.mjs",
   "scripts": {

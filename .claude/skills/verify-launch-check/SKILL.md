@@ -1,11 +1,11 @@
 ---
-name: verify-privacy-scanner
-description: Launch, drive and prove Privacy Scanner (the local web page at server.mjs plus the scan.mjs command line) end to end. Use after changing checks, reports, the workspace page or the server, or whenever you need evidence that a scan, client, history, branding or CLI behaviour really works in Chrome.
+name: verify-launch-check
+description: Launch, drive and prove Launch Check (the local web page at server.mjs plus the scan.mjs command line) end to end. Use after changing checks, reports, the workspace page or the server, or whenever you need evidence that a scan, client, history, branding or CLI behaviour really works in Chrome.
 ---
 
-# Verify Privacy Scanner
+# Verify Launch Check
 
-Privacy Scanner has two user surfaces:
+Launch Check has two user surfaces:
 - **The local web page** (primary). `node server.mjs` serves `ui.html` on 127.0.0.1. Users run quick scans, manage clients, and open reports.
 - **The command line.** `node scan.mjs`.
 
@@ -14,13 +14,13 @@ Both call `engine.mjs`. Scans drive installed Google Chrome through playwright-c
 Every step below goes through one helper, run from the repo root:
 
 ```bash
-node .claude/skills/verify-privacy-scanner/scripts/verify.mjs <command> [--run <id>] ...
+node .claude/skills/verify-launch-check/scripts/verify.mjs <command> [--run <id>] ...
 ```
 
 Below, `V` stands for that script path:
 
 ```bash
-V=.claude/skills/verify-privacy-scanner/scripts/verify.mjs
+V=.claude/skills/verify-launch-check/scripts/verify.mjs
 ```
 
 ## Launch
@@ -32,7 +32,7 @@ node $V launch --run my-check           # omit --run to get a timestamped id
 
 `launch` does the following:
 - picks two free ports;
-- starts `server.mjs` with an empty data dir, in a folder of its own under `$TMPDIR/privacy-scanner-verify/<id>/`. It sets `PORT`, `DATA_DIR`, `REPORTS_DIR` and `UPLOADS_DIR`, so nothing touches the user's `data/` or `web-reports/`;
+- starts `server.mjs` with an empty data dir, in a folder of its own under `$TMPDIR/launch-check-verify/<id>/`. It sets `PORT`, `DATA_DIR`, `REPORTS_DIR` and `UPLOADS_DIR`, so nothing touches the user's `data/` or `web-reports/`;
 - starts a **fixture website**, a made-up "Fixture Shop" with planted problems: no privacy link, an image without alt text, plain http, and no security headers;
 - waits until the page renders, `/api/workspace` answers, and the fixture site answers.
 
