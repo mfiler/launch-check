@@ -8,7 +8,7 @@ import { readdirSync } from 'node:fs';
 const only = process.argv[2];
 const dir = new URL('../checks/', import.meta.url);
 const modules = readdirSync(dir).filter((f) => f.endsWith('.mjs')).map((f) => f.replace(/\.mjs$/, '')).filter((m) => !only || m === only);
-const REGIONS = ['US', 'US-CA', 'UK', 'EU', 'App Store', 'Google Play'];
+const REGIONS = ['US', 'US-CA', 'UK', 'EU', 'CA', 'CA-QC', 'AU', 'BR', 'App Store', 'Google Play'];
 const STATUSES = new Set(['pass', 'warn', 'fail', 'manual']);
 
 let failed = 0;

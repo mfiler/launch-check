@@ -112,6 +112,8 @@ function found(ev, patterns, fileList) {
 const CANSPAM = { region: 'US', law: 'CAN-SPAM Act', cite: '15 U.S.C. 7704(a)(3), (a)(5); 16 CFR 316' };
 const PECR_MKT = { region: 'UK', law: 'PECR (direct marketing)', cite: 'Reg. 22-23' };
 const EPRIV_MKT = { region: 'EU', law: 'ePrivacy Directive (direct marketing)', cite: 'Art. 13' };
+const CASL = (cite) => ({ region: 'CA', law: "Canada's Anti-Spam Legislation (CASL)", cite });
+const SPAM_AU = (cite) => ({ region: 'AU', law: 'Spam Act 2003', cite });
 const TCPA = { region: 'US', law: 'TCPA', cite: '47 U.S.C. 227(b), (c); 47 CFR 64.1200(a)(2), (f)(9)' };
 const ARL_CA = { region: 'US-CA', law: 'California Automatic Renewal Law', cite: 'Bus. & Prof. Code 17602' };
 const ROSCA = { region: 'US', law: 'ROSCA (and state automatic renewal laws such as N.Y. Gen. Bus. Law 527-a)', cite: '15 U.S.C. 8403' };
@@ -128,7 +130,7 @@ export const checks = [
     area: 'Email and texts',
     title: 'Marketing emails carry an unsubscribe link and a postal address',
     fix: 'Add an unsubscribe link (and a List-Unsubscribe header) and the business postal address to the footer of every marketing email, and stop sending to anyone who unsubscribes within 10 business days.',
-    rules: [CANSPAM, { region: 'UK', law: 'PECR (direct marketing)', cite: 'Reg. 23' }, { region: 'EU', law: 'ePrivacy Directive (direct marketing)', cite: 'Art. 13(4)' }],
+    rules: [CANSPAM, { region: 'UK', law: 'PECR (direct marketing)', cite: 'Reg. 23' }, { region: 'EU', law: 'ePrivacy Directive (direct marketing)', cite: 'Art. 13(4)' }, CASL('s. 6(2), 11(3) (unsubscribe within 10 business days); SOR/2012-36 s. 2 (name, mailing address and a phone, email or web address)'), SPAM_AU('s. 17-18 (unsubscribe within 5 working days)')],
     run: (ev) => {
       const ef = emailFiles(ev);
       if (!ef.length) return { status: 'pass', detail: 'No code that sends email or email templates found.' };
@@ -152,7 +154,7 @@ export const checks = [
     area: 'Email and texts',
     title: 'Marketing emails go only to people who opted in',
     fix: 'Store a marketing opt-in flag (with the date and the wording shown) when people sign up, and send marketing only to those who ticked it. Existing customers may get emails about similar products if they were offered an opt-out at sign-up.',
-    rules: [EPRIV_MKT, PECR_MKT, { region: 'EU', law: 'Germany: Act Against Unfair Competition (UWG)', cite: 's. 7(2)' }],
+    rules: [EPRIV_MKT, PECR_MKT, { region: 'EU', law: 'Germany: Act Against Unfair Competition (UWG)', cite: 's. 7(2)' }, CASL('s. 6(1) (express or implied consent)'), SPAM_AU('s. 16 (consent)')],
     run: (ev) => {
       const mk = emailFiles(ev).filter((f) => MARKETING_PATH.test(f) || MARKETING_WORDS.test(ev.code(f)));
       if (!mk.length) return { status: 'pass', detail: 'No marketing email code found.' };
@@ -247,7 +249,7 @@ export const checks = [
     area: 'Email and texts',
     title: 'Replies such as STOP stop all further texts',
     fix: 'Handle inbound texts: treat STOP, UNSUBSCRIBE, CANCEL, END, QUIT, REVOKE, OPT OUT and plain-language requests as an opt-out, save the number to a do-not-text list, check that list before every send, and honour it within 10 business days.',
-    rules: [{ region: 'US', law: 'TCPA (2024 revocation of consent rules)', cite: '47 CFR 64.1200(a)(10)' }, { region: 'US', law: 'Florida Telephone Solicitation Act', cite: 'Fla. Stat. 501.059' }],
+    rules: [{ region: 'US', law: 'TCPA (2024 revocation of consent rules)', cite: '47 CFR 64.1200(a)(10)' }, { region: 'US', law: 'Florida Telephone Solicitation Act', cite: 'Fla. Stat. 501.059' }, CASL('s. 6(2)(c), 11(3) (texts too; within 10 business days)'), SPAM_AU('s. 18 (texts too; within 5 working days)')],
     run: (ev) => {
       const sms = smsFiles(ev).filter((f) => !(OTP_WORDS.test(ev.code(f)) && !MARKETING_SMS.test(ev.code(f))));
       if (!sms.length) return { status: 'pass', detail: 'The app sends no texts other than verification codes.' };

@@ -1,4 +1,4 @@
-// One site:   node scan.mjs <url> [--json report.json] [--regions US,US-CA,UK,EU | all]
+// One site:   node scan.mjs <url> [--json report.json] [--regions US,US-CA,UK,EU,CA,CA-QC,AU,BR | all]
 // An app:     node scan.mjs --project path/to/app-source [--html report.html]
 // Many sites: node scan.mjs --sites sites.txt [--out reports] [--regions ...]
 // Weekly re-scans: node scan.mjs --sites sites.txt --history history
@@ -105,7 +105,7 @@ if (sitesFile) {
 } else {
   const project = flag('--project');
   const url = args[0]?.startsWith('--') ? null : args[0];
-  if (!url && !project) { console.error('Usage: node scan.mjs <url> [--json report.json] [--regions US,US-CA,UK,EU | all]\n       node scan.mjs --project <app source folder>\n       node scan.mjs --sites sites.txt [--out reports | --history history]'); process.exit(2); }
+  if (!url && !project) { console.error('Usage: node scan.mjs <url> [--json report.json] [--regions US,US-CA,UK,EU,CA,CA-QC,AU,BR | all]\n       node scan.mjs --project <app source folder>\n       node scan.mjs --sites sites.txt [--out reports | --history history]'); process.exit(2); }
   const report = project ? await scanProject(project, regions) : await scanOne(url);
   printReport(report);
   const jsonPath = flag('--json');

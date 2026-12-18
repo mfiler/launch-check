@@ -2,7 +2,7 @@
 
 Point it at a website or an app's source code before you launch. It checks for the privacy, security, money-leak, accessibility, consumer-law and app store problems that most often lead to lawsuits, regulator fines, surprise bills or store rejections, and writes one plain-language report. It is built for people who make sites and apps with AI tools and have no legal or security team.
 
-Each finding names the law or store rule it relates to, for the places you choose: the United States, California, the United Kingdom and the European Union. App scans always add Apple App Store and Google Play rules.
+Each finding names the law or store rule it relates to, for the places you choose: the United States, California, the United Kingdom, the European Union, Canada, Quebec, Australia and Brazil. App scans always add Apple App Store and Google Play rules.
 
 **This is not legal advice, and a clean report does not make anyone lawsuit-proof.** See [What it cannot do](#what-it-cannot-do).
 
@@ -88,7 +88,7 @@ Works with Expo, React Native, Flutter, native iOS and native Android, and with 
 
 ```bash
 node scan.mjs https://www.example.com                          # US checks (the default)
-node scan.mjs https://www.example.com --regions all            # add California, UK and EU
+node scan.mjs https://www.example.com --regions all            # every region, not only the US and California
 node scan.mjs --project ~/code/my-app --html app-report.html   # an app project
 node scan.mjs --sites sites.example.txt --out reports          # many sites at once
 node scan.mjs https://www.example.com --html report.html --agency "Your Agency" --logo logo.png
@@ -153,7 +153,6 @@ npm test
 - Visit sign-in, checkout and account pages, and read the second layer of consent banners.
 - Read yarn, pnpm and Flutter lockfiles, and check dependencies against an offline vulnerability list.
 - Scan from proxies in each region.
-- Canada, Australia and Brazil.
 
 ## Built on
 

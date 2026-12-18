@@ -50,10 +50,10 @@ export const readForms = (page) => page.$$eval('form', (forms) => forms.slice(0,
 
 // Legal and contact pages the checks read, found by link text or address.
 const KINDS = {
-  terms: /terms|conditions|\btos\b|nutzungsbedingungen|\bagb\b|conditions g[ée]n[ée]rales/i,
+  terms: /terms|conditions|\btos\b|nutzungsbedingungen|\bagb\b|conditions g[ée]n[ée]rales|termos|condi[çc][õo]es/i,
   cookies: /cookie (policy|notice|statement)|cookies?$|cookie-?richtlinie/i,
-  refund: /refund|returns?\b|return policy|exchanges?|widerruf|cancellation/i,
-  contact: /^contact|contact us|get in touch|kontakt/i,
+  refund: /refund|returns?\b|return policy|exchanges?|widerruf|cancellation|devolu[çc]|trocas|arrependimento|remboursement/i,
+  contact: /^contact|contact us|get in touch|kontakt|fale conosco|^contato|nous joindre|contactez/i,
   imprint: /impressum|imprint|legal notice|mentions l[ée]gales|aviso legal|note legali/i,
   accessibility: /accessibility|barrierefrei/i,
   pricing: /^pricing$|plans|subscribe|abonnement/i,

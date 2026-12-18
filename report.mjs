@@ -6,7 +6,7 @@ import { describe, isBad } from './changes.mjs';
 import { regionName } from './engine.mjs';
 
 // Short place names for reports. The web page's longer labels explain the US option; a report does not need to.
-const SHORT = { US: 'United States', 'US-CA': 'California', UK: 'United Kingdom', EU: 'European Union' };
+const SHORT = { US: 'United States', 'US-CA': 'California', UK: 'United Kingdom', EU: 'European Union', CA: 'Canada', 'CA-QC': 'Quebec', AU: 'Australia', BR: 'Brazil' };
 const shortName = (code) => SHORT[code] ?? regionName(code);
 const regionList = (regions) => (Array.isArray(regions) ? regions : String(regions).split(',')).map(shortName).join(', ');
 
@@ -72,7 +72,7 @@ const SECTION = {
   manual: ['Check by hand', 'Items the scan could not settle. A person needs to look.'],
   pass: ['No issue found', 'The automated check found nothing. That is not proof the rule is met.'],
 };
-const PLACE_ORDER = ['US', 'US-CA', 'UK', 'EU', 'App Store', 'Google Play', 'ALL'];
+const PLACE_ORDER = ['US', 'US-CA', 'UK', 'EU', 'CA', 'CA-QC', 'AU', 'BR', 'App Store', 'Google Play', 'ALL'];
 const placesOf = (r) => [...new Set(r.rules.map((x) => x.region))].sort((a, b) => PLACE_ORDER.indexOf(a) - PLACE_ORDER.indexOf(b));
 const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 const placeName = (codes) => (codes.includes('ALL') ? 'All regions' : andList(codes.map((c) => (c === 'App Store' || c === 'Google Play' ? c : shortName(c)))));

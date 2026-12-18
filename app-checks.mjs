@@ -155,7 +155,7 @@ export const appChecks = [
     area: 'Legal pages',
     title: 'The app links to a privacy policy that loads',
     fix: 'Link the privacy policy inside the app (for example in settings and at sign-up) and enter the same URL in App Store Connect and the Play Console.',
-    rules: [APPLE('5.1.1(i)'), PLAY('User Data'), { region: 'US-CA', law: 'CalOPPA (covers apps)', cite: 'Cal. Bus. & Prof. Code 22575' }, { region: 'EU', law: 'GDPR', cite: 'Art. 12-13' }, { region: 'UK', law: 'UK GDPR', cite: 'Art. 12-13' }],
+    rules: [APPLE('5.1.1(i)'), PLAY('User Data'), { region: 'US-CA', law: 'CalOPPA (covers apps)', cite: 'Cal. Bus. & Prof. Code 22575' }, { region: 'EU', law: 'GDPR', cite: 'Art. 12-13' }, { region: 'UK', law: 'UK GDPR', cite: 'Art. 12-13' }, { region: 'CA-QC', law: 'Quebec private sector privacy act (Law 25)', cite: 's. 8.2' }, { region: 'AU', law: 'Privacy Act 1988', cite: 'APP 1.3' }, { region: 'BR', law: 'LGPD', cite: 'Art. 9' }],
     run: (ev) => {
       if (!ev.privacyPolicy && ev.vendorPrivacyUrls.length) return { status: 'manual', detail: `The only privacy links in the code belong to services the app uses, not to the app: ${ev.vendorPrivacyUrls.map((u) => new URL(u).hostname).join(', ')}.`, fix: 'Link the app\'s own privacy policy, or confirm it is linked in a way the scan cannot see, such as a URL loaded from a server.', evidence: ev.vendorPrivacyUrls };
       if (!ev.privacyPolicy) return { status: 'fail', detail: 'The app\'s code contains no privacy policy URL.' };
@@ -319,7 +319,7 @@ export const appChecks = [
     area: 'Accessibility',
     title: 'Buttons have labels for screen readers',
     fix: 'Give every icon-only button an accessibilityLabel (React Native) or accessibility label (native), then test every screen with VoiceOver and TalkBack.',
-    rules: [{ region: 'US', law: 'ADA Title III (courts are split on apps)', cite: '42 U.S.C. 12182' }, { region: 'EU', law: 'European Accessibility Act (covers e-commerce apps)', cite: 'Directive (EU) 2019/882' }, { region: 'UK', law: 'Equality Act 2010', cite: 's. 20, 29' }],
+    rules: [{ region: 'US', law: 'ADA Title III (courts are split on apps)', cite: '42 U.S.C. 12182' }, { region: 'EU', law: 'European Accessibility Act (covers e-commerce apps)', cite: 'Directive (EU) 2019/882' }, { region: 'UK', law: 'Equality Act 2010', cite: 's. 20, 29' }, { region: 'AU', law: 'Disability Discrimination Act 1992', cite: 's. 24' }],
     run: (ev) => {
       const count = (re) => ev.sourceFiles.reduce((n, f) => n + (ev.read(f).match(re)?.length ?? 0), 0);
       const pressables = count(/onPress=/g);
