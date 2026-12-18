@@ -37,6 +37,10 @@ export function diffReports(previous, current) {
 //   web page:     <target folder>/<stamp>.json, one folder per website or app (listScans, latestScan)
 
 // The previous run is the newest dated folder before this one.
+// One folder per run, named by UTC time so name order is time order: 2026-12-18_17-30-05-123.
+// Older folders named by date alone (2026-12-18) still sort before any run from that day.
+export const runFolderName = (date = new Date()) => date.toISOString().replace('T', '_').replace(/[:.]/g, '-').replace(/Z$/, '');
+
 export function previousRunDir(historyDir, currentName) {
   if (!existsSync(historyDir)) return null;
   const earlier = readdirSync(historyDir).filter((d) => /^\d{4}-\d{2}-\d{2}/.test(d) && d < currentName).sort();

@@ -18,7 +18,7 @@ a { color: var(--accent); }
 [role=tablist] { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
 [role=tab] { font: inherit; background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 16px; cursor: pointer; color: var(--muted); }
 [role=tab][aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
-:focus-visible { outline: 3px solid #84adff; outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .panel { background: #fff; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; padding: 20px; }
 .box { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 20px; margin-top: 16px; }
 label { display: block; font-weight: 600; margin: 14px 0 6px; }
@@ -38,6 +38,16 @@ button.small { font-size: 14px; padding: 4px 10px; }
 button.danger { color: var(--bad); border-color: var(--bad); }
 button:disabled { opacity: .6; cursor: progress; }
 .status { margin: 12px 0 0; min-height: 24px; }
+.run { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+.run-head { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 6px; font-size: 15px; }
+.run-head strong { font-weight: 600; }
+.elapsed { color: var(--muted); font-variant-numeric: tabular-nums; }
+progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.steps { list-style: none; margin: 10px 0 0; padding: 0; font-size: 15px; }
+.steps li { display: flex; gap: 10px; padding: 3px 0; color: var(--muted); }
+.steps .mark { flex: 0 0 4.5em; font-size: 14px; }
+.steps li.now { color: var(--ink); font-weight: 600; }
+.step-note { color: var(--muted); margin: 12px 0 0; }
 .error { color: var(--bad); font-weight: 600; }
 .result { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 14px 18px; margin-top: 12px; }
 .result a { font-weight: 600; }
@@ -117,6 +127,7 @@ tbody th { font-weight: 600; overflow-wrap: break-word; min-width: 9ch; }
 </div>
 
 <div id="status" class="status" role="status" aria-live="polite"></div>
+<div id="quick-run"></div>
 <div id="results"></div>
 </section>
 
@@ -134,7 +145,7 @@ tbody th { font-weight: 600; overflow-wrap: break-word; min-width: 9ch; }
 <div id="brand-status" class="status" role="status" aria-live="polite"></div>
 </section>
 
-<p class="notice">This tool is automated and is not legal advice. Passing every check does not protect a business from lawsuits. Have a qualified lawyer review anything that matters.</p>
+<p class="notice">This tool runs automated scans. Its reports are not legal advice. A report with no issues found does not mean a site or app is safe from lawsuits, because the scan checks only what software can see. Have a qualified lawyer review anything that matters.</p>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -159,9 +170,30 @@ async function api(method, url, body) {
 const regionBoxes = (name, chosen, idPrefix) => Object.entries(REGIONS).map(([code, label]) =>
   `<label><input type="checkbox" name="${name}" value="${code}" id="${idPrefix}-${code}" ${chosen.includes(code) ? 'checked' : ''}> ${esc(label)}</label>`).join('');
 
-// ---- Clients ----
+// Clients
 
 const countsText = (c) => `${c.fail} to fix, ${c.warn} to review, ${c.manual} to check by hand, ${c.pass} with no issue`;
+// How long a scan has run, from the server's start time. Updated once a second outside the live regions.
+function elapsed(since) {
+  const s = Math.max(0, Math.round((Date.now() - Date.parse(since)) / 1000));
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+}
+setInterval(() => document.querySelectorAll('[data-since]').forEach((el) => (el.textContent = elapsed(el.dataset.since))), 1000);
+
+// One scan's steps as the server reports them. Each step says in words whether it is done, running or still to do.
+function stepsView(p, label) {
+  if (!p) return '';
+  if (p.state === 'waiting') return `<p class="step-note">${esc(label ?? p.label)} is waiting for the scan before it to finish. Scans run one at a time.</p>`;
+  if (!p.steps) return '';
+  const n = p.steps.length, at = Math.max(p.step, 0);
+  return `<div class="run">
+  <p class="run-head"><strong>${esc(label ?? p.label)}: step ${at + 1} of ${n}</strong><span class="elapsed" data-since="${esc(p.startedAt)}">${elapsed(p.startedAt)}</span></p>
+  <progress max="${n}" value="${at}" aria-label="Steps finished for ${esc(label ?? p.label)}">${at} of ${n}</progress>
+  <ol class="steps">${p.steps.map((s, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : 'next'}"><span class="mark">${i < at ? 'Done' : i === at ? 'Running' : 'To do'}</span><span>${esc(s)}</span></li>`).join('')}</ol>
+</div>`;
+}
+const stepSentence = (p) => p?.steps ? `step ${Math.max(p.step, 0) + 1} of ${p.steps.length}, ${p.steps[Math.max(p.step, 0)].replace(/^./, (c) => c.toLowerCase())}` : '';
+
 const when = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 function progressText(client) {
@@ -169,7 +201,7 @@ function progressText(client) {
   if (!job) return '';
   const done = job.items.filter((i) => i.state === 'done' || i.state === 'error').length;
   const now = job.items.find((i) => i.state === 'scanning');
-  if (!job.finished) return now ? `Scanning ${done + 1} of ${job.items.length}: ${now.label}. This can take a minute each.` : `Waiting for another scan to finish (${done} of ${job.items.length} done).`;
+  if (!job.finished) return now ? `Scanning ${done + 1} of ${job.items.length}: ${now.label}, ${stepSentence(now)}.` : `Waiting for another scan to finish (${done} of ${job.items.length} done).`;
   const failed = job.items.filter((i) => i.state === 'error');
   const worse = job.items.reduce((n, i) => n + (i.worse ?? 0), 0);
   return `Finished scanning ${job.items.length}.` + (worse ? ` ${job.items.filter((i) => i.worse).map((i) => i.label).join(', ')} got worse since the last scan.` : '') + (failed.length ? ` ${failed.length} could not be scanned: ${failed.map((i) => `${i.label} (${i.error})`).join('; ')}.` : '');
@@ -194,6 +226,8 @@ function targetRow(client, t) {
   </div></td>
 </tr>`;
 }
+
+const runView = (job) => { const now = job.items.find((i) => i.state === 'scanning'); return now ? stepsView(now, now.label) : ''; };
 
 function clientCard(c) {
   const name = esc(c.name);
@@ -228,6 +262,7 @@ function clientCard(c) {
     ${scanned ? `<a href="/clients/${c.id}/overview" target="_blank" rel="noopener">Open the overview report for ${name}</a>` : ''}
   </div>
   <p class="status" role="status" aria-live="polite" id="progress-${c.id}">${esc(progressText(c))}</p>
+  <div id="run-${c.id}">${running ? runView(c.job) : ''}</div>
 </article>`;
 }
 
@@ -253,17 +288,20 @@ function poll(clientId, jobId) {
       const job = await api('GET', `/api/jobs/${jobId}`);
       const client = state.clients.find((c) => c.id === clientId);
       if (!client) return polling.delete(jobId);
-      const changed = JSON.stringify(client.job) !== JSON.stringify(job);
+      const finishedBefore = client.job?.items.filter((i) => i.state === 'done' || i.state === 'error').length ?? 0;
       client.job = job;
       const p = $(`progress-${clientId}`);
       if (p && p.textContent !== progressText(client)) p.textContent = progressText(client);
+      const slot = $(`run-${clientId}`);
+      const view = job.finished ? '' : runView(job);
+      if (slot && slot.dataset.view !== view) { slot.innerHTML = view; slot.dataset.view = view; }
       if (job.finished) { polling.delete(jobId); await refresh(); return; }
       // A target finished: show its new counts without waiting for the whole run.
-      if (changed && job.items.some((i) => i.state === 'done')) { polling.delete(jobId); await refresh(); return; }
+      if (job.items.filter((i) => i.state === 'done' || i.state === 'error').length > finishedBefore) { polling.delete(jobId); await refresh(); return; }
     } catch { /* the server restarted; stop polling */ polling.delete(jobId); return; }
-    setTimeout(tick, 1500);
+    setTimeout(tick, 1000);
   };
-  setTimeout(tick, 1000);
+  setTimeout(tick, 500);
 }
 
 const clientOf = (el) => state.clients.find((c) => c.id === el.closest('[data-client]')?.dataset.client);
@@ -351,7 +389,7 @@ $('clients').addEventListener('change', async (e) => {
   } catch (err) { e.target.checked = !e.target.checked; say($(`progress-${c.id}`), err.message, true); }
 });
 
-// ---- Branding ----
+// Branding
 
 function renderBranding() {
   if (document.activeElement !== $('agency')) $('agency').value = state.branding.agency ?? '';
@@ -384,7 +422,7 @@ $('logo-current').addEventListener('click', async (e) => {
   } catch (err) { say($('brand-status'), err.message, true); }
 });
 
-// ---- Quick scan ----
+// Quick scan
 
 const chosenRegions = () => [...document.querySelectorAll('input[name=region]:checked')].map((i) => i.value);
 
@@ -408,9 +446,24 @@ async function run(endpoint, body, label) {
   const buttons = document.querySelectorAll('#h-quick ~ * button.primary');
   if (!chosenRegions().length) { say($('status'), 'Choose at least one region.', true); return; }
   buttons.forEach((b) => (b.disabled = true));
-  $('status').textContent = `${label}… this can take a minute.`;
+  $('status').textContent = `${label}. A website takes about a minute.`;
+  const progressId = crypto.randomUUID();
+  let watching = true;
+  const watch = async () => {
+    if (!watching) return;
+    const p = await fetch(`/api/progress/${progressId}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (!watching) return;
+    if (p) {
+      const view = stepsView(p);
+      if ($('quick-run').dataset.view !== view) { $('quick-run').innerHTML = view; $('quick-run').dataset.view = view; }
+      const said = p.state === 'waiting' ? `${label}: waiting for another scan to finish.` : `${label}: ${stepSentence(p)}.`;
+      if ($('status').textContent !== said) $('status').textContent = said;
+    }
+    setTimeout(watch, 1000);
+  };
+  setTimeout(watch, 300);
   try {
-    const data = await api('POST', endpoint, { ...body, regions: chosenRegions() });
+    const data = await api('POST', endpoint, { ...body, regions: chosenRegions(), progressId });
     $('status').textContent = `Finished scanning ${data.name}.`;
     const c = data.counts;
     const div = document.createElement('div');
@@ -421,6 +474,8 @@ async function run(endpoint, body, label) {
   } catch (e) {
     say($('status'), `Scan failed: ${e.message}`, true);
   } finally {
+    watching = false;
+    $('quick-run').innerHTML = ''; $('quick-run').dataset.view = '';
     buttons.forEach((b) => (b.disabled = false));
   }
 }

@@ -3,18 +3,18 @@
 // scanning private network addresses first (see the roadmap in README.md).
 import { createServer } from 'node:http';
 import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
-import { join, normalize, resolve, sep } from 'node:path';
+import { basename, join, normalize, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { DISCLAIMER, JURISDICTIONS, parseRegions, scanProject, scanWebsite } from './engine.mjs';
+import { APP_STEPS, DISCLAIMER, JURISDICTIONS, parseRegions, scanProject, scanWebsite, WEBSITE_STEPS } from './engine.mjs';
 import { renderHistory, renderIndex, renderSiteReport } from './report.mjs';
 import { isBad } from './changes.mjs';
 import { expandFolder, isFolder, openWorkspace, stampOf, targetLabel } from './workspace.mjs';
 
 const PORT = Number(process.env.PORT ?? 4173);
 const HERE = fileURLToPath(new URL('.', import.meta.url));
-const REPORTS = join(HERE, 'web-reports');
-const UPLOADS = join(HERE, 'uploads');
+const REPORTS = process.env.REPORTS_DIR ?? join(HERE, 'web-reports');
+const UPLOADS = process.env.UPLOADS_DIR ?? join(HERE, 'uploads');
 mkdirSync(REPORTS, { recursive: true });
 const workspace = openWorkspace(process.env.DATA_DIR ?? join(HERE, 'data'));
 const branding = () => workspace.read().branding;
@@ -64,6 +64,24 @@ const scanHref = (clientId, key, stamp) => `${targetBase(clientId, key)}/scans/$
 // Scan jobs: one per "Scan all" or single-target scan. The page polls a job to show progress.
 // item.state: waiting -> scanning -> done | error
 const jobs = new Map();
+
+// Live progress of a running scan: its step list, the step running now, and when the scan started.
+const startProgress = (p, steps) => Object.assign(p, { state: 'scanning', steps, step: -1, startedAt: new Date().toISOString() });
+const onStep = (p) => (i) => { p.step = i; };
+
+// Quick scans are one request that answers when the scan ends. The page names each scan with an id
+// and polls /api/progress/<id> meanwhile.
+const quickProgress = new Map();
+async function quickScan(progressId, label, kind, scan) {
+  const p = { label, state: 'waiting' };
+  const tracked = /^[0-9a-f-]{36}$/.test(progressId ?? '');
+  if (tracked) quickProgress.set(progressId, p);
+  try {
+    return await enqueue(() => { startProgress(p, kind === 'website' ? WEBSITE_STEPS : APP_STEPS); return scan(onStep(p)); });
+  } finally {
+    if (tracked) quickProgress.delete(progressId);
+  }
+}
 const lastErrors = new Map(); // `${clientId}/${key}` -> message, cleared by the next successful scan
 
 function startJob(clientId, targets) {
@@ -78,8 +96,8 @@ function startJob(clientId, targets) {
       await enqueue(async () => {
         const client = workspace.read().clients.find((c) => c.id === clientId);
         if (!client?.targets.some((x) => x.key === t.key)) { item.state = 'error'; item.error = 'Removed before its turn.'; return; }
-        item.state = 'scanning';
-        const report = t.kind === 'website' ? await scanWebsite(t.value, client.regions) : await scanProject(t.value, client.regions);
+        startProgress(item, t.kind === 'website' ? WEBSITE_STEPS : APP_STEPS);
+        const report = t.kind === 'website' ? await scanWebsite(t.value, client.regions, onStep(item)) : await scanProject(t.value, client.regions, onStep(item));
         const saved = workspace.recordScan(clientId, t.key, report);
         lastErrors.delete(`${clientId}/${t.key}`);
         Object.assign(item, { state: 'done', counts: saved.counts, blocked: saved.blocked, worse: saved.changes.filter(isBad).length });
@@ -138,33 +156,36 @@ const routes = [
 
   // Quick one-off scans, not saved to a client.
   ['POST', '/api/scan-website', async (req, res) => {
-    const { url, regions } = await readBody(req, 100_000);
+    const { url, regions, progressId } = await readBody(req, 100_000);
     let parsed;
     try { parsed = new URL(url); } catch { return send(res, 400, { error: 'Enter a full web address, starting with https://' }); }
     if (!/^https?:$/.test(parsed.protocol)) return send(res, 400, { error: 'Only http and https addresses can be scanned.' });
-    const report = await enqueue(() => scanWebsite(parsed.href, parseRegions(regions?.join(','))));
+    const chosen = parseRegions(regions?.join(','));
+    const report = await quickScan(progressId, parsed.hostname, 'website', (step) => scanWebsite(parsed.href, chosen, step));
     send(res, 200, saveReport(report));
   }],
   ['POST', '/api/scan-folder', async (req, res) => {
-    const { path: typed, regions } = await readBody(req, 100_000);
+    const { path: typed, regions, progressId } = await readBody(req, 100_000);
     const path = typed && expandFolder(typed);
     if (!path || !isFolder(path)) return send(res, 400, { error: 'That folder does not exist on this computer. Paste the full path, like /Users/you/code/my-app' });
-    const report = await enqueue(() => scanProject(path, parseRegions(regions?.join(','))));
+    const chosen = parseRegions(regions?.join(','));
+    const report = await quickScan(progressId, basename(path), 'app', (step) => scanProject(path, chosen, step));
     send(res, 200, saveReport(report));
   }],
   ['POST', '/api/scan-upload', async (req, res) => {
-    const { files, regions } = await readBody(req, 60_000_000);
+    const { files, regions, progressId } = await readBody(req, 60_000_000);
     if (!Array.isArray(files) || !files.length) return send(res, 400, { error: 'No files received.' });
     const dir = writeUpload(files);
     try {
-      const report = await enqueue(() => scanProject(dir, parseRegions(regions?.join(','))));
+      const chosen = parseRegions(regions?.join(','));
+      const report = await quickScan(progressId, 'the uploaded folder', 'app', (step) => scanProject(dir, chosen, step));
       send(res, 200, saveReport(report));
     } finally {
       rmSync(dir, { recursive: true, force: true }); // uploaded code is not kept after the scan
     }
   }],
 
-  // The workspace: clients, their targets, branding.
+  ['GET', `/api/progress/${UUID}`, (req, res, id) => quickProgress.has(id) ? send(res, 200, quickProgress.get(id)) : send(res, 404, { error: 'No scan with that id is running.' })],
   ['GET', '/api/workspace', (req, res) => send(res, 200, workspaceView())],
   ['POST', '/api/clients', async (req, res) => send(res, 200, workspace.addClient((await readBody(req, 10_000)).name))],
   ['PATCH', `/api/clients/${UUID}`, async (req, res, id) => {

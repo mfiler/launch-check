@@ -5,199 +5,300 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Findings for BadApp, 2026-12-18</title>
 <style>
-:root { --ink: #1d2433; --muted: #5b6475; --line: #e3e6ec; --bg: #f7f8fa;
-  --fail: #b42318; --fail-bg: #fef3f2; --warn: #93370d; --warn-bg: #fffaeb;
-  --manual: #344054; --manual-bg: #eef1f5; --pass: #067647; --pass-bg: #ecfdf3; }
+:root { --ink: #1d2433; --muted: #5b6475; --line: #d5d9e0; --soft: #f4f5f7; --link: #1849a9;
+  --fail: #b42318; --warn: #93370d; --manual: #344054; --pass: #067647; }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 820px; margin: 0 auto; padding: 40px 24px 64px; }
-header { border-bottom: 1px solid var(--line); padding-bottom: 20px; margin-bottom: 24px; }
-.brand { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; min-height: 8px; }
+body { margin: 0; background: #fff; color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 40px 24px 64px; }
+a { color: var(--link); }
+a:focus-visible, summary:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; border-radius: 2px; }
+summary { cursor: pointer; }
+header { border-bottom: 2px solid var(--ink); padding-bottom: 16px; margin-bottom: 20px; }
+.brand { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; }
 .brand img { max-height: 40px; max-width: 180px; }
-h1 { font-size: 28px; line-height: 1.2; margin: 16px 0 6px; }
-h2 { font-size: 20px; margin: 32px 0 12px; }
-h3 { font-size: 17px; margin: 0; }
+h1 { font-size: 28px; line-height: 1.2; margin: 12px 0 0; }
+h2 { font-size: 21px; line-height: 1.3; margin: 40px 0 8px; }
+h3 { font-size: 17px; margin: 24px 0 4px; color: var(--muted); font-weight: 600; }
+h4 { font-size: 17px; line-height: 1.35; margin: 0 0 8px; }
 .sub, .where, .laws { color: var(--muted); }
-.sub { margin: 0; }
-a { color: #1849a9; }
-.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-.tile { background: #fff; border: 1px solid var(--line); border-top: 4px solid; border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; font-size: 14px; }
-.tile .n { font-size: 30px; font-weight: 700; line-height: 1.1; }
-.tile.fail { border-top-color: var(--fail); } .tile.warn { border-top-color: #dc6803; }
-.tile.manual { border-top-color: #667085; } .tile.pass { border-top-color: var(--pass); }
-.where { font-size: 14px; margin: 16px 0 0; }
-.finding { background: #fff; border: 1px solid var(--line); border-left: 4px solid; border-radius: 8px; padding: 16px 20px; margin-bottom: 12px; break-inside: avoid; }
-.finding.fail { border-left-color: var(--fail); } .finding.warn { border-left-color: #dc6803; }
-.finding.manual { border-left-color: #667085; } .finding.pass { border-left-color: var(--pass); }
-.finding p { margin: 8px 0 0; }
-.head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.chip { font-size: 13px; font-weight: 600; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
-.chip.fail { color: var(--fail); background: var(--fail-bg); } .chip.warn { color: var(--warn); background: var(--warn-bg); }
-.chip.manual { color: var(--manual); background: var(--manual-bg); } .chip.pass { color: var(--pass); background: var(--pass-bg); }
-.fix { background: var(--bg); border-radius: 6px; padding: 10px 12px; }
-.laws { font-size: 13px; }
+.sub { margin: 4px 0 0; }
+.where { margin: 0 0 8px; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 24px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.severity { border-top: 2px solid var(--ink); margin-top: 40px; }
+.severity > h2 { margin-top: 16px; }
+.severity.fail > h2 { color: var(--fail); } .severity.warn > h2 { color: var(--warn); }
+.count { font-weight: 400; }
+.finding { border-top: 1px solid var(--line); padding: 16px 0; break-inside: avoid; }
+.place > .finding:first-of-type { border-top: 0; padding-top: 8px; }
+.num { color: var(--muted); font-variant-numeric: tabular-nums; }
+.finding dl { display: grid; grid-template-columns: 9.5em 1fr; gap: 6px 16px; margin: 0; }
+.finding dt { color: var(--muted); font-weight: 600; font-size: 15px; }
+.finding dd { margin: 0; overflow-wrap: anywhere; }
+.passes { margin: 0; padding-left: 20px; }
+.passes li { margin: 0 0 10px; }
+.laws { font-size: 14px; }
 details { margin-top: 10px; font-size: 14px; }
-summary { cursor: pointer; color: var(--muted); }
+summary { color: var(--muted); }
 details ul { margin: 8px 0 0; padding-left: 20px; overflow-wrap: anywhere; }
-.blocked { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 12px 16px; font-weight: 600; }
-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; }
-th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); }
-td { text-align: center; }
-thead th { color: var(--muted); font-weight: 600; font-size: 13px; text-align: center; }
-thead th:first-child { text-align: left; }
+.blocked { border: 2px solid var(--warn); color: var(--warn); padding: 12px 16px; font-weight: 600; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+caption { text-align: left; font-weight: 600; font-size: 17px; margin-bottom: 6px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+thead th { color: var(--muted); font-weight: 600; font-size: 14px; border-bottom: 2px solid var(--line); }
+.summary td:nth-child(2) { font-variant-numeric: tabular-nums; font-weight: 600; }
 td.fail { color: var(--fail); font-weight: 700; } td.warn { color: var(--warn); font-weight: 700; } td.manual { color: var(--manual); font-weight: 700; }
-.notice { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 16px; color: var(--muted); font-size: 14px; }
+.scroll { overflow-x: auto; }
+.notice { margin-top: 48px; border-top: 2px solid var(--ink); padding-top: 12px; color: var(--muted); font-size: 14px; }
 .notice h2 { font-size: 15px; margin: 0 0 4px; color: var(--ink); }
-.changes { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 4px 20px 12px; margin: 20px 0; }
-.changes h2 { font-size: 17px; margin: 14px 0 8px; }
+.changes { border: 1px solid var(--line); padding: 4px 16px 12px; margin: 24px 0; }
+.changes h2 { font-size: 17px; margin: 12px 0 8px; }
 .changes ul { list-style: none; margin: 0; padding: 0; }
 .changes li { padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .changes li:first-child { border-top: 0; }
-@media (max-width: 600px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
-@media print { body { background: #fff; } main { padding: 0; } .finding, .tile, table { border-color: #ccc; } summary { display: none; } }
+.chip { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.chip.fail { color: var(--fail); } .chip.pass { color: var(--pass); }
+@media (max-width: 600px) {
+  main { padding: 24px 16px 48px; }
+  h1 { font-size: 23px; } h2 { font-size: 19px; }
+  .finding dl { grid-template-columns: 1fr; gap: 2px; }
+  .finding dd { margin-bottom: 8px; }
+  .summary td:nth-child(3), .summary th:nth-child(3) { display: none; }
+}
+@media print { main { max-width: none; padding: 0; } a { color: inherit; } }
 </style>
 </head>
 <body>
 <main>
 <header>
-  <div class="brand"><span>Prepared by <span class="owned">Example Agency</span></span></div>
+  <div class="brand"></div>
   <h1>App privacy and store-review findings</h1>
-  <p class="sub">BadApp app (Expo (React Native) project) · scanned 2026-12-18 · United States (federal and multi-state laws), California, United Kingdom, European Union, App Store, Google Play</p>
+  
 </header>
+<dl class="facts">
+  <dt>App</dt><dd>BadApp (Expo (React Native) project)</dd>
+  <dt>Scanned</dt><dd>2026-12-18</dd>
+  <dt>Rules for</dt><dd>United States, California, United Kingdom, European Union, App Store, Google Play</dd>
+  
+</dl>
 
-<section aria-label="Summary" class="tiles"><div class="tile fail"><span class="n">7</span><span>Fix</span></div><div class="tile warn"><span class="n">2</span><span>Review</span></div><div class="tile manual"><span class="n">6</span><span>Check by hand</span></div><div class="tile pass"><span class="n">3</span><span>No issue found</span></div></section>
+<table class="summary">
+<caption>Summary of findings</caption>
+<thead><tr><th scope="col">Result</th><th scope="col">Findings</th><th scope="col">Meaning</th></tr></thead>
+<tbody><tr><th scope="row"><a href="#fail">Fix</a></th><td class="fail">8</td><td>Clear problems with a rule listed below each one.</td></tr><tr><th scope="row"><a href="#warn">Review</a></th><td class="warn">2</td><td>Likely problems, or guidance not followed. Each needs a decision.</td></tr><tr><th scope="row"><a href="#manual">Check by hand</a></th><td class="manual">6</td><td>Items the scan could not settle. A person needs to look.</td></tr><tr><th scope="row"><a href="#pass">No issue found</a></th><td class="">2</td><td>The automated check found nothing. That is not proof the rule is met.</td></tr></tbody>
+</table>
 
+<h2>How this scan worked</h2>
 <p class="where">The scan read the app’s source code and settings. It did not run the app, so anything decided at run time, such as what a server sends, needs a person to confirm.</p>
-<section aria-label="Findings">
-<h2>Findings</h2>
-<article class="finding fail">
-  <div class="head"><span class="chip fail">Fix</span><h3>Users can delete their account inside the app</h3></div>
-  <p>The app lets people create accounts, but no account deletion code was found.</p>
-  <p class="fix"><strong>What to do.</strong> Add a &quot;Delete account&quot; option in the app&#39;s settings that deletes the account and its data, not only deactivates it. Google Play also needs a web page where people can ask for deletion without the app.</p>
-  <p class="laws">Relates to: App Store Review Guidelines, 5.1.1(v); Google Play Developer Policy, User Data: account deletion; CCPA/CPRA right to delete, Civ. Code 1798.105; GDPR right to erasure, Art. 17; UK GDPR right to erasure, Art. 17</p>
-  <details><summary>What the scan saw (1)</summary><ul><li>found in app/chat.tsx</li></ul></details>
+<section class="severity fail" id="fail" aria-labelledby="fail-title">
+<h2 id="fail-title">Fix <span class="count">(8)</span></h2>
+<p class="where">Clear problems with a rule listed below each one.</p>
+<section class="place" aria-labelledby="fail-00010203">
+  <h3 id="fail-00010203">United States, California, United Kingdom and European Union</h3>
+  <article class="finding" id="finding-1" aria-labelledby="finding-1-title">
+  <h4 id="finding-1-title"><span class="num">1.</span> No secret keys committed to the code</h4>
+  <dl>
+    <dt>What is wrong</dt><dd>The scan found 1 secret key(s) in code or settings that ship with the app. This report does not show their values.</dd>
+    <dt>Rule</dt><dd>CCPA/CPRA data-breach right to sue, Civ. Code 1798.150 (California); FTC Act (unreasonable data security), 15 U.S.C. 45 (United States); GDPR, Art. 32 (European Union); UK GDPR, Art. 32 (United Kingdom)</dd>
+    <dt>How to fix</dt><dd>Revoke and replace each key listed under &quot;What the scan saw&quot;, starting with Stripe live secret key in app/config.ts, then move the new keys to the server or the build service&#39;s secret storage. Anyone with a copy of the code still has the old keys.</dd>
+  </dl>
+  <details><summary>What the scan saw (1)</summary><ul><li>Stripe live secret key at app/config.ts:2</li></ul></details>
 </article>
-<article class="finding fail">
-  <div class="head"><span class="chip fail">Fix</span><h3>User content can be reported and users can be blocked</h3></div>
-  <p>The app has user content or messaging, but no code was found for: report button, block user, terms of use.</p>
-  <p class="fix"><strong>What to do.</strong> Apps where users post content or message each other need all of these: a way to report content or a user, a way to block a user, a filter or review process for objectionable content, terms that forbid abusive content, and published contact details. Act on reports within 24 hours.</p>
-  <p class="laws">Relates to: App Store Review Guidelines, 1.2; Google Play Developer Policy, User Generated Content</p>
-  <details><summary>What the scan saw (1)</summary><ul><li>found in app/chat.tsx</li></ul></details>
-</article>
-<article class="finding fail">
-  <div class="head"><span class="chip fail">Fix</span><h3>Sign in with Apple is offered next to other social logins</h3></div>
-  <p>The app offers third-party login but no Sign in with Apple.</p>
-  <p class="fix"><strong>What to do.</strong> If the app offers Google, Facebook or another third-party login, also offer Sign in with Apple (expo-apple-authentication in Expo), or another login that limits data to name and email and hides the email.</p>
-  <p class="laws">Relates to: App Store Review Guidelines, 4.8</p>
-  <details><summary>What the scan saw (3)</summary><ul><li>found in app/chat.tsx</li><li>react-native-fbsdk-next</li><li>@react-native-google-signin/google-signin</li></ul></details>
-</article>
-<article class="finding fail">
-  <div class="head"><span class="chip fail">Fix</span><h3>Tracking SDKs ask permission first (App Tracking Transparency)</h3></div>
-  <p>Tracking SDKs found (Meta (Facebook) SDK) without Apple&#39;s tracking prompt.</p>
-  <p class="fix"><strong>What to do.</strong> Before any tracking SDK runs, show Apple&#39;s tracking prompt (expo-tracking-transparency) with a specific NSUserTrackingUsageDescription, and do not track if the user says no. On Android, declare advertising ID use in the Play Console.</p>
-  <p class="laws">Relates to: App Store Review Guidelines, 5.1.2(i), App Tracking Transparency; Google Play Developer Policy, Advertising ID; CCPA/CPRA &quot;sharing&quot; for ads, Civ. Code 1798.120; ePrivacy Directive, Art. 5(3); PECR, Reg. 6</p>
-  
-</article>
-<article class="finding fail">
-  <div class="head"><span class="chip fail">Fix</span><h3>The app links to a privacy policy that loads</h3></div>
-  <p>No privacy policy URL found in the app&#39;s code.</p>
-  <p class="fix"><strong>What to do.</strong> Link the privacy policy inside the app (for example in settings and at sign-up) and enter the same URL in App Store Connect and the Play Console.</p>
-  <p class="laws">Relates to: App Store Review Guidelines, 5.1.1(i); Google Play Developer Policy, User Data; CalOPPA (covers apps), Cal. Bus. &amp; Prof. Code 22575; GDPR, Art. 12-13; UK GDPR, Art. 12-13</p>
-  
-</article>
-<article class="finding fail">
-  <div class="head"><span class="chip fail">Fix</span><h3>Android app targets a version Google Play still accepts</h3></div>
-  <p>Targets API 33 (set in android/build.gradle). Google Play has required API 35 or higher for new apps and updates since 31 August 2025.</p>
-  <p class="fix"><strong>What to do.</strong> Raise the target Android version to the one Google Play currently requires (API 35, Android 15, since 31 August 2025; Google raises it each August). In Expo, upgrade the Expo SDK at least once a year, since each SDK sets the target for you.</p>
-  <p class="laws">Relates to: Google Play Developer Policy, Target API level requirements</p>
-  
-</article>
-<article class="finding fail">
-  <div class="head"><span class="chip fail">Fix</span><h3>Database tables are protected by access rules</h3></div>
-  <p>1 of 2 Supabase tables have no row level security in the migrations.</p>
-  <p class="fix"><strong>What to do.</strong> Turn on row level security for every Supabase table in the public schema and write policies for each, or lock Firebase rules to signed-in owners. A table without rules can be read by anyone who has the app&#39;s public key, which is inside every copy of the app.</p>
-  <p class="laws">Relates to: CCPA/CPRA data-breach right to sue, Civ. Code 1798.150; FTC Act (unreasonable data security), 15 U.S.C. 45; GDPR, Art. 25, 32; UK GDPR, Art. 25, 32</p>
+<article class="finding" id="finding-2" aria-labelledby="finding-2-title">
+  <h4 id="finding-2-title"><span class="num">2.</span> Database tables are protected by access rules</h4>
+  <dl>
+    <dt>What is wrong</dt><dd>1 of 2 Supabase tables never turn on row level security in the migrations, so anyone with the app&#39;s public key can read them.</dd>
+    <dt>Rule</dt><dd>CCPA/CPRA data-breach right to sue, Civ. Code 1798.150 (California); FTC Act (unreasonable data security), 15 U.S.C. 45 (United States); GDPR, Art. 25, 32 (European Union); UK GDPR, Art. 25, 32 (United Kingdom)</dd>
+    <dt>How to fix</dt><dd>Add a migration that runs &quot;alter table &lt;name&gt; enable row level security;&quot; for messages, and write a policy for each.</dd>
+  </dl>
   <details><summary>What the scan saw (1)</summary><ul><li>messages (created in supabase/migrations/001_init.sql)</li></ul></details>
 </article>
-<article class="finding warn">
-  <div class="head"><span class="chip warn">Review</span><h3>Every iPhone permission prompt explains why the app needs it</h3></div>
-  <p>5 of 5 permission prompts need better text.</p>
-  <p class="fix"><strong>What to do.</strong> Write one specific sentence per permission saying what the app does with it, for example &quot;This app uses your camera so you can photograph items you list.&quot; In Expo, set it in the library&#39;s plugin options in app.json.</p>
-  <p class="laws">Relates to: App Store Review Guidelines, 5.1.1(i)-(ii)</p>
-  <details><summary>What the scan saw (5)</summary><ul><li>NSCameraUsageDescription (used by expo-camera): no text set, so Expo inserts generic default text, which Apple often rejects</li><li>NSMicrophoneUsageDescription (used by expo-camera): no text set, so Expo inserts generic default text, which Apple often rejects</li><li>NSPhotoLibraryUsageDescription (used by expo-media-library): no text set, so Expo inserts generic default text, which Apple often rejects</li><li>NSLocationWhenInUseUsageDescription: &quot;Allow $(PRODUCT_NAME) to use your location.&quot; is too generic. Say what the app does with it.</li><li>NSLocationAlwaysAndWhenInUseUsageDescription (used by expo-location): no text set, so Expo inserts generic default text, which Apple often rejects</li></ul></details>
+</section>
+<section class="place" aria-labelledby="fail-0102030405">
+  <h3 id="fail-0102030405">California, United Kingdom, European Union, App Store and Google Play</h3>
+  <article class="finding" id="finding-3" aria-labelledby="finding-3-title">
+  <h4 id="finding-3-title"><span class="num">3.</span> Users can delete their account inside the app</h4>
+  <dl>
+    <dt>What is wrong</dt><dd>The app lets people create an account, but the scan found no code that deletes one.</dd>
+    <dt>Rule</dt><dd>App Store Review Guidelines, 5.1.1(v); Google Play Developer Policy, User Data: account deletion; CCPA/CPRA right to delete, Civ. Code 1798.105 (California); GDPR right to erasure, Art. 17 (European Union); UK GDPR right to erasure, Art. 17 (United Kingdom)</dd>
+    <dt>How to fix</dt><dd>Add a &quot;Delete account&quot; option in the app&#39;s settings that deletes the account and its data, not only deactivates it. Google Play also needs a web page where people can ask for deletion without the app.</dd>
+  </dl>
+  <details><summary>What the scan saw (1)</summary><ul><li>found in app/chat.tsx</li></ul></details>
 </article>
-<article class="finding warn">
-  <div class="head"><span class="chip warn">Review</span><h3>Android permissions Google Play restricts</h3></div>
-  <p>2 restricted permission(s) need a reason Google accepts.</p>
-  <p class="fix"><strong>What to do.</strong> Remove each restricted permission the app does not truly need, or file the matching declaration in the Play Console. For photos, use the Android photo picker instead of broad media access.</p>
-  <p class="laws">Relates to: Google Play Developer Policy, Permissions and APIs that access sensitive information; Photo and Video Permissions</p>
-  <details><summary>What the scan saw (2)</summary><ul><li>ACCESS_BACKGROUND_LOCATION: Background location needs a Play Console declaration, an in-app disclosure, and a review.</li><li>READ_MEDIA_IMAGES: Under the Photo and Video Permissions policy, broad photo access is allowed only when it is core to the app. Otherwise use the Android photo picker, which needs no permission. (added by expo-media-library)</li></ul></details>
-</article>
-<article class="finding manual">
-  <div class="head"><span class="chip manual">Check by hand</span><h3>iPhone privacy manifest</h3></div>
-  <p>No app-level privacy manifest in app.json. Expo&#39;s own libraries include their manifests, but anything the app or other libraries use must be declared. Apple rejects uploads that are missing required reasons.</p>
-  <p class="fix"><strong>What to do.</strong> Declare the app&#39;s own use of &quot;required reason&quot; APIs (such as UserDefaults, file timestamps, disk space and system boot time) in a privacy manifest. In Expo, add them under ios.privacyManifests in app.json. After each build, generate Xcode&#39;s privacy report from the archive and check it lists every library.</p>
-  <p class="laws">Relates to: App Store Review Guidelines, 5.1.1; privacy manifest requirement since May 2024</p>
+<article class="finding" id="finding-4" aria-labelledby="finding-4-title">
+  <h4 id="finding-4-title"><span class="num">4.</span> Tracking SDKs ask permission first (App Tracking Transparency)</h4>
+  <dl>
+    <dt>What is wrong</dt><dd>The app has tracking SDKs (Meta (Facebook) SDK) but never shows Apple&#39;s tracking prompt.</dd>
+    <dt>Rule</dt><dd>App Store Review Guidelines, 5.1.2(i), App Tracking Transparency; Google Play Developer Policy, Advertising ID; CCPA/CPRA &quot;sharing&quot; for ads, Civ. Code 1798.120 (California); ePrivacy Directive, Art. 5(3) (European Union); PECR, Reg. 6 (United Kingdom)</dd>
+    <dt>How to fix</dt><dd>Show Apple&#39;s tracking prompt (expo-tracking-transparency) with a specific NSUserTrackingUsageDescription before Meta (Facebook) SDK start, and keep them off if the user declines. On Android, declare advertising ID use in the Play Console.</dd>
+  </dl>
   
 </article>
-<article class="finding manual">
-  <div class="head"><span class="chip manual">Check by hand</span><h3>The privacy policy names the services that receive user data</h3></div>
-  <p>Detected services: Supabase, Meta (Facebook) SDK. No privacy policy text to compare.</p>
-  <p class="fix"><strong>What to do.</strong> List each outside service that receives personal data in the privacy policy, with what it gets and why, and sign each one&#39;s data processing agreement.</p>
-  <p class="laws">Relates to: GDPR (recipients and processors), Art. 13(1)(e), 28; UK GDPR, Art. 13(1)(e), 28; CCPA/CPRA (categories of third parties), Civ. Code 1798.110, 1798.100(d); App Store Review Guidelines, 5.1.2(i)</p>
-  
-</article>
-<article class="finding manual">
-  <div class="head"><span class="chip manual">Check by hand</span><h3>Draft answers for the App Store privacy label and Play Data safety form</h3></div>
-  <p>From the code, the app likely collects 5 kinds of personal data. This is a starting list, not a complete one.</p>
-  <p class="fix"><strong>What to do.</strong> Compare this list with what you declared in App Store Connect (&quot;App Privacy&quot;) and the Play Console (&quot;Data safety&quot;). Both stores remove or reject apps whose labels are wrong.</p>
-  <p class="laws">Relates to: App Store Review Guidelines, 5.1.2; App Privacy details; Google Play Developer Policy, Data safety section</p>
-  <details><summary>What the scan saw (5)</summary><ul><li>Email address (account)</li><li>Photos or videos</li><li>Location</li><li>Messages between users</li><li>Usage data and identifiers for advertising</li></ul></details>
-</article>
-<article class="finding manual">
-  <div class="head"><span class="chip manual">Check by hand</span><h3>Age limits and children&#39;s data</h3></div>
-  <p>No age check found. If children could use the app, add one, and do not market to them.</p>
-  <p class="fix"><strong>What to do.</strong> Set a clear minimum age and enforce it. Under 13 in the US triggers COPPA (verifiable parental consent). In the UK, a service likely to be used by under-18s must follow the Children&#39;s Code. In the EU, the age of digital consent is 13 to 16 depending on the country.</p>
-  <p class="laws">Relates to: COPPA, 15 U.S.C. 6501; 16 CFR 312; Age Appropriate Design Code (Children&#39;s Code), Data Protection Act 2018 s. 123; GDPR (child consent), Art. 8; App Store Review Guidelines, 1.3, 5.1.4; Google Play Developer Policy, Families</p>
-  
-</article>
-<article class="finding manual">
-  <div class="head"><span class="chip manual">Check by hand</span><h3>Encryption export answer is set</h3></div>
-  <p>Not set in the app, so App Store Connect asks on every upload.</p>
-  <p class="fix"><strong>What to do.</strong> Set ITSAppUsesNonExemptEncryption in the app (ios.config.usesNonExemptEncryption in Expo). Apps that only use HTTPS and standard system encryption can usually answer false.</p>
-  <p class="laws">Relates to: App Store Review Guidelines, App Store Connect export questions; Export Administration Regulations, 15 CFR 740.17</p>
-  
-</article>
-<article class="finding manual">
-  <div class="head"><span class="chip manual">Check by hand</span><h3>Buttons have labels for screen readers</h3></div>
-  <p>No React Native buttons found to count. Test with VoiceOver and TalkBack.</p>
-  <p class="fix"><strong>What to do.</strong> Give every icon-only button an accessibilityLabel (React Native) or accessibility label (native), then test every screen with VoiceOver and TalkBack.</p>
-  <p class="laws">Relates to: ADA Title III (courts are split on apps), 42 U.S.C. 12182; European Accessibility Act (covers e-commerce apps), Directive (EU) 2019/882; Equality Act 2010, s. 20, 29</p>
-  
-</article>
-<article class="finding pass">
-  <div class="head"><span class="chip pass">No issue found</span><h3>Payments use the method each store requires</h3></div>
-  <p>No payment code found.</p>
-  
-  <p class="laws">Relates to: App Store Review Guidelines, 3.1.1, 3.1.3(e); Google Play Developer Policy, Payments</p>
-  
-</article>
-<article class="finding pass">
-  <div class="head"><span class="chip pass">No issue found</span><h3>No secret keys committed to the code</h3></div>
-  <p>No known secret key formats found in 5 files.</p>
-  
-  <p class="laws">Relates to: CCPA/CPRA data-breach right to sue, Civ. Code 1798.150; FTC Act (unreasonable data security), 15 U.S.C. 45; GDPR, Art. 32; UK GDPR, Art. 32</p>
-  
-</article>
-<article class="finding pass">
-  <div class="head"><span class="chip pass">No issue found</span><h3>Push notifications are not used for marketing without consent</h3></div>
-  <p>No push notification library found.</p>
-  
-  <p class="laws">Relates to: App Store Review Guidelines, 4.5.4; ePrivacy Directive (direct marketing), Art. 13; PECR (direct marketing), Reg. 22</p>
+<article class="finding" id="finding-5" aria-labelledby="finding-5-title">
+  <h4 id="finding-5-title"><span class="num">5.</span> The app links to a privacy policy that loads</h4>
+  <dl>
+    <dt>What is wrong</dt><dd>The app&#39;s code contains no privacy policy URL.</dd>
+    <dt>Rule</dt><dd>App Store Review Guidelines, 5.1.1(i); Google Play Developer Policy, User Data; CalOPPA (covers apps), Cal. Bus. &amp; Prof. Code 22575 (California); GDPR, Art. 12-13 (European Union); UK GDPR, Art. 12-13 (United Kingdom)</dd>
+    <dt>How to fix</dt><dd>Link the privacy policy inside the app (for example in settings and at sign-up) and enter the same URL in App Store Connect and the Play Console.</dd>
+  </dl>
   
 </article>
 </section>
-<aside class="notice" aria-label="Not legal advice"><h2>Not legal advice</h2><p>This report is automated and is NOT legal advice. Passing every check does not make a site or app compliant or protect it from lawsuits. Have a qualified lawyer review anything that matters.</p></aside>
+<section class="place" aria-labelledby="fail-04">
+  <h3 id="fail-04">App Store</h3>
+  <article class="finding" id="finding-6" aria-labelledby="finding-6-title">
+  <h4 id="finding-6-title"><span class="num">6.</span> Sign in with Apple is offered next to other social logins</h4>
+  <dl>
+    <dt>What is wrong</dt><dd>The app offers a third-party login, such as Google, but not Sign in with Apple.</dd>
+    <dt>Rule</dt><dd>App Store Review Guidelines, 4.8</dd>
+    <dt>How to fix</dt><dd>Add Sign in with Apple (expo-apple-authentication in Expo) next to the existing logins, or another login that collects only name and email and lets the user hide their email.</dd>
+  </dl>
+  <details><summary>What the scan saw (3)</summary><ul><li>found in app/chat.tsx</li><li>react-native-fbsdk-next</li><li>@react-native-google-signin/google-signin</li></ul></details>
+</article>
+</section>
+<section class="place" aria-labelledby="fail-0405">
+  <h3 id="fail-0405">App Store and Google Play</h3>
+  <article class="finding" id="finding-7" aria-labelledby="finding-7-title">
+  <h4 id="finding-7-title"><span class="num">7.</span> Users can report content and block other users</h4>
+  <dl>
+    <dt>What is wrong</dt><dd>The app has user posts, messages or uploads, but the scan found no code for: report button, block user, terms of use.</dd>
+    <dt>Rule</dt><dd>App Store Review Guidelines, 1.2; Google Play Developer Policy, User Generated Content</dd>
+    <dt>How to fix</dt><dd>Add report button, block user, terms of use. Apple and Google also require a filter or review process for objectionable content, published contact details, and action on reports within 24 hours.</dd>
+  </dl>
+  <details><summary>What the scan saw (1)</summary><ul><li>found in app/chat.tsx</li></ul></details>
+</article>
+</section>
+<section class="place" aria-labelledby="fail-05">
+  <h3 id="fail-05">Google Play</h3>
+  <article class="finding" id="finding-8" aria-labelledby="finding-8-title">
+  <h4 id="finding-8-title"><span class="num">8.</span> Android app targets a version Google Play still accepts</h4>
+  <dl>
+    <dt>What is wrong</dt><dd>The app targets API 33 (set in android/build.gradle). Google Play has required API 35 or higher for new apps and updates since 31 August 2025.</dd>
+    <dt>Rule</dt><dd>Google Play Developer Policy, Target API level requirements</dd>
+    <dt>How to fix</dt><dd>Raise targetSdkVersion in android/build.gradle from 33 to 35 or higher, then test the app on Android 15.</dd>
+  </dl>
+  
+</article>
+</section>
+</section>
+<section class="severity warn" id="warn" aria-labelledby="warn-title">
+<h2 id="warn-title">Review <span class="count">(2)</span></h2>
+<p class="where">Likely problems, or guidance not followed. Each needs a decision.</p>
+<section class="place" aria-labelledby="warn-04">
+  <h3 id="warn-04">App Store</h3>
+  <article class="finding" id="finding-9" aria-labelledby="finding-9-title">
+  <h4 id="finding-9-title"><span class="num">9.</span> Each iPhone permission prompt says why the app needs it</h4>
+  <dl>
+    <dt>What is wrong</dt><dd>5 of 5 permission prompts have missing or generic text.</dd>
+    <dt>Rule</dt><dd>App Store Review Guidelines, 5.1.1(i)-(ii)</dd>
+    <dt>How to fix</dt><dd>Write one sentence for each of NSCameraUsageDescription, NSMicrophoneUsageDescription, NSPhotoLibraryUsageDescription, NSLocationWhenInUseUsageDescription, NSLocationAlwaysAndWhenInUseUsageDescription saying what the app does with it, for example &quot;This app uses your camera so you can photograph items you list.&quot; In Expo, set it in each library&#39;s plugin options in app.json.</dd>
+  </dl>
+  <details><summary>What the scan saw (5)</summary><ul><li>NSCameraUsageDescription (used by expo-camera): no text set, so Expo inserts its generic default, which Apple often rejects</li><li>NSMicrophoneUsageDescription (used by expo-camera): no text set, so Expo inserts its generic default, which Apple often rejects</li><li>NSPhotoLibraryUsageDescription (used by expo-media-library): no text set, so Expo inserts its generic default, which Apple often rejects</li><li>NSLocationWhenInUseUsageDescription: &quot;Allow $(PRODUCT_NAME) to use your location.&quot; does not say what the app does with it</li><li>NSLocationAlwaysAndWhenInUseUsageDescription (used by expo-location): no text set, so Expo inserts its generic default, which Apple often rejects</li></ul></details>
+</article>
+</section>
+<section class="place" aria-labelledby="warn-05">
+  <h3 id="warn-05">Google Play</h3>
+  <article class="finding" id="finding-10" aria-labelledby="finding-10-title">
+  <h4 id="finding-10-title"><span class="num">10.</span> Android permissions Google Play restricts</h4>
+  <dl>
+    <dt>What is wrong</dt><dd>The app requests 2 permission(s) Google Play restricts, each needing a reason Google accepts.</dd>
+    <dt>Rule</dt><dd>Google Play Developer Policy, Permissions and APIs that access sensitive information; Photo and Video Permissions</dd>
+    <dt>How to fix</dt><dd>Remove each of these the app does not need, or file its declaration in the Play Console: ACCESS_BACKGROUND_LOCATION, READ_MEDIA_IMAGES. For photos, use the Android photo picker instead of broad media access.</dd>
+  </dl>
+  <details><summary>What the scan saw (2)</summary><ul><li>ACCESS_BACKGROUND_LOCATION: Background location needs a Play Console declaration, an in-app disclosure, and a review.</li><li>READ_MEDIA_IMAGES: Under the Photo and Video Permissions policy, broad photo access is allowed only when it is core to the app. Otherwise use the Android photo picker, which needs no permission. (added by expo-media-library)</li></ul></details>
+</article>
+</section>
+</section>
+<section class="severity manual" id="manual" aria-labelledby="manual-title">
+<h2 id="manual-title">Check by hand <span class="count">(6)</span></h2>
+<p class="where">Items the scan could not settle. A person needs to look.</p>
+<section class="place" aria-labelledby="manual-000203">
+  <h3 id="manual-000203">United States, United Kingdom and European Union</h3>
+  <article class="finding" id="finding-11" aria-labelledby="finding-11-title">
+  <h4 id="finding-11-title"><span class="num">11.</span> Buttons have labels for screen readers</h4>
+  <dl>
+    <dt>Open question</dt><dd>The scan found no React Native buttons to count.</dd>
+    <dt>Rule</dt><dd>ADA Title III (courts are split on apps), 42 U.S.C. 12182 (United States); European Accessibility Act (covers e-commerce apps), Directive (EU) 2019/882 (European Union); Equality Act 2010, s. 20, 29 (United Kingdom)</dd>
+    <dt>What to do</dt><dd>Test every screen with VoiceOver and TalkBack.</dd>
+  </dl>
+  
+</article>
+</section>
+<section class="place" aria-labelledby="manual-0002030405">
+  <h3 id="manual-0002030405">United States, United Kingdom, European Union, App Store and Google Play</h3>
+  <article class="finding" id="finding-12" aria-labelledby="finding-12-title">
+  <h4 id="finding-12-title"><span class="num">12.</span> Minimum age is set and enforced</h4>
+  <dl>
+    <dt>Open question</dt><dd>The scan found no age check in the code.</dd>
+    <dt>Rule</dt><dd>COPPA, 15 U.S.C. 6501; 16 CFR 312 (United States); Age Appropriate Design Code (Children&#39;s Code), Data Protection Act 2018 s. 123 (United Kingdom); GDPR (child consent), Art. 8 (European Union); App Store Review Guidelines, 1.3, 5.1.4; Google Play Developer Policy, Families</dd>
+    <dt>What to do</dt><dd>If children could use the app, add an age check at sign-up, and do not market the app to them.</dd>
+  </dl>
+  
+</article>
+</section>
+<section class="place" aria-labelledby="manual-0004">
+  <h3 id="manual-0004">United States and App Store</h3>
+  <article class="finding" id="finding-13" aria-labelledby="finding-13-title">
+  <h4 id="finding-13-title"><span class="num">13.</span> Encryption export answer is set</h4>
+  <dl>
+    <dt>Open question</dt><dd>The app does not set the encryption export answer, so App Store Connect asks on every upload.</dd>
+    <dt>Rule</dt><dd>App Store Review Guidelines, App Store Connect export questions; Export Administration Regulations, 15 CFR 740.17 (United States)</dd>
+    <dt>What to do</dt><dd>Set ITSAppUsesNonExemptEncryption in the app (ios.config.usesNonExemptEncryption in Expo). Apps that only use HTTPS and standard system encryption can usually answer false.</dd>
+  </dl>
+  
+</article>
+</section>
+<section class="place" aria-labelledby="manual-01020304">
+  <h3 id="manual-01020304">California, United Kingdom, European Union and App Store</h3>
+  <article class="finding" id="finding-14" aria-labelledby="finding-14-title">
+  <h4 id="finding-14-title"><span class="num">14.</span> The privacy policy names the services that receive user data</h4>
+  <dl>
+    <dt>Open question</dt><dd>The app uses Supabase, Meta (Facebook) SDK, but the scan had no privacy policy text to compare.</dd>
+    <dt>Rule</dt><dd>GDPR (recipients and processors), Art. 13(1)(e), 28 (European Union); UK GDPR, Art. 13(1)(e), 28 (United Kingdom); CCPA/CPRA (categories of third parties), Civ. Code 1798.110, 1798.100(d) (California); App Store Review Guidelines, 5.1.2(i)</dd>
+    <dt>What to do</dt><dd>Fix the privacy policy link first (see that finding), then rescan.</dd>
+  </dl>
+  
+</article>
+</section>
+<section class="place" aria-labelledby="manual-04">
+  <h3 id="manual-04">App Store</h3>
+  <article class="finding" id="finding-15" aria-labelledby="finding-15-title">
+  <h4 id="finding-15-title"><span class="num">15.</span> iPhone privacy manifest is declared</h4>
+  <dl>
+    <dt>Open question</dt><dd>app.json declares no app-level privacy manifest. Expo&#39;s own libraries ship their manifests, but the app&#39;s own use of required-reason APIs must be declared, and Apple rejects uploads that leave one out.</dd>
+    <dt>Rule</dt><dd>App Store Review Guidelines, 5.1.1; privacy manifest requirement since May 2024</dd>
+    <dt>What to do</dt><dd>Add the app&#39;s required-reason API uses under ios.privacyManifests in app.json, then check Xcode&#39;s privacy report after the build.</dd>
+  </dl>
+  
+</article>
+</section>
+<section class="place" aria-labelledby="manual-0405">
+  <h3 id="manual-0405">App Store and Google Play</h3>
+  <article class="finding" id="finding-16" aria-labelledby="finding-16-title">
+  <h4 id="finding-16-title"><span class="num">16.</span> Draft answers for the App Store privacy label and Play Data safety form</h4>
+  <dl>
+    <dt>Open question</dt><dd>The code suggests the app collects 5 kinds of personal data, listed under &quot;What the scan saw&quot;. The list is a starting point and may be incomplete.</dd>
+    <dt>Rule</dt><dd>App Store Review Guidelines, 5.1.2; App Privacy details; Google Play Developer Policy, Data safety section</dd>
+    <dt>What to do</dt><dd>Compare this list with what you declared in App Store Connect (&quot;App Privacy&quot;) and the Play Console (&quot;Data safety&quot;). Both stores remove or reject apps whose labels are wrong.</dd>
+  </dl>
+  <details><summary>What the scan saw (5)</summary><ul><li>Email address (account)</li><li>Photos or videos</li><li>Location</li><li>Messages between users</li><li>Usage data and identifiers for advertising</li></ul></details>
+</article>
+</section>
+</section>
+<section class="severity pass" id="pass" aria-labelledby="pass-title">
+<h2 id="pass-title">No issue found <span class="count">(2)</span></h2>
+<p class="where">The automated check found nothing. That is not proof the rule is met.</p>
+<section class="place" aria-labelledby="pass-020304">
+  <h3 id="pass-020304">United Kingdom, European Union and App Store</h3>
+  <ul class="passes"><li><strong>Push notifications are not used for marketing without consent.</strong> No push notification library found. <span class="laws">Rule: App Store Review Guidelines, 4.5.4; ePrivacy Directive (direct marketing), Art. 13 (European Union); PECR (direct marketing), Reg. 22 (United Kingdom).</span></li></ul>
+</section>
+<section class="place" aria-labelledby="pass-0405">
+  <h3 id="pass-0405">App Store and Google Play</h3>
+  <ul class="passes"><li><strong>Payments use the method each store requires.</strong> No payment code found. <span class="laws">Rule: App Store Review Guidelines, 3.1.1, 3.1.3(e); Google Play Developer Policy, Payments.</span></li></ul>
+</section>
+</section>
+<aside class="notice" aria-label="Not legal advice"><h2>Not legal advice</h2><p>An automated scan produced this report. It is not legal advice. A report with no issues found does not mean a site or app is compliant or safe from lawsuits, because the scan checks only what software can see. Have a qualified lawyer review anything that matters.</p></aside>
 </main>
 <script>addEventListener('beforeprint', () => document.querySelectorAll('details').forEach((d) => d.open = true));</script>
 </body>

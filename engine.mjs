@@ -5,7 +5,7 @@ import { checks as websiteChecks } from './checks.mjs';
 import { collectProject } from './collect-project.mjs';
 import { appChecks } from './app-checks.mjs';
 
-export const DISCLAIMER = 'This report is automated and is NOT legal advice. Passing every check does not make a site or app compliant or protect it from lawsuits. Have a qualified lawyer review anything that matters.';
+export const DISCLAIMER = 'An automated scan produced this report. It is not legal advice. A report with no issues found does not mean a site or app is compliant or safe from lawsuits, because the scan checks only what software can see. Have a qualified lawyer review anything that matters.';
 
 // Places with their own laws. Each check rule names one of these codes.
 export const JURISDICTIONS = {
@@ -36,26 +36,45 @@ function runChecks(checks, evidence, regions, blockedDetail) {
     .filter((c) => c.rules.length)
     .map((c) => {
       let outcome;
-      if (blockedDetail) outcome = { status: 'manual', detail: blockedDetail };
-      else try { outcome = c.run(evidence); } catch (e) { outcome = { status: 'manual', detail: `Check crashed: ${e.message}` }; }
+      if (blockedDetail) outcome = { status: 'manual', detail: blockedDetail, fix: 'Rescan from a different network, or check this item by hand.' };
+      else try { outcome = c.run(evidence); } catch (e) { outcome = { status: 'manual', detail: `This check stopped with an error: ${e.message}`, fix: 'Check this item by hand, and report the error to the scanner\'s maintainers.' }; }
       return { id: c.id, area: c.area, title: c.title, fix: c.fix, rules: c.rules, ...outcome };
     });
 }
 
 const countOf = (results) => Object.fromEntries(['fail', 'warn', 'manual', 'pass'].map((s) => [s, results.filter((r) => r.status === s).length]));
 
-export async function scanWebsite(url, regions = DEFAULT_REGIONS) {
-  const evidence = await collect(url);
-  // A blocked or error page has no links, no trackers and no accessibility problems, so every
-  // check would pass. Say the site blocked the scan instead of reporting false passes.
-  const blocked = evidence.status >= 400 || evidence.links.length === 0;
-  const results = runChecks(websiteChecks, evidence, regions,
-    blocked && `Not checked. The site returned HTTP ${evidence.status} with ${evidence.links.length} links, which usually means it blocked the scanner.`);
+const BOT_CHECK = /just a moment\.\.\.|attention required|verif(y|ying) you are (a )?human|are you a robot|checking your browser|security check to access|access denied|cf-chl-|challenge-platform|_Incapsula_Resource|px-captcha|perimeterx|ddos protection by/i;
+
+// The stages a scan reports while it runs, in order. collect() reports the first six, the engine the last.
+export const WEBSITE_STEPS = [
+  'Open the site as a new visitor and record cookies and requests',
+  'Test accessibility on the home page',
+  'Read the privacy policy',
+  'Test accessibility on up to 3 more pages',
+  'Visit again with the Global Privacy Control signal on',
+  'Visit again and click "reject all"',
+  `Run the ${websiteChecks.length} website checks`,
+];
+export const APP_STEPS = ['Read the project files and load the privacy policy', `Run the ${appChecks.length} app checks`];
+
+export async function scanWebsite(url, regions = DEFAULT_REGIONS, onStep = () => {}) {
+  const evidence = await collect(url, onStep);
+  onStep(WEBSITE_STEPS.length - 1);
+  // A blocked page has nothing to find, so every check would pass. Report it as blocked instead.
+  // Bot checks often answer HTTP 200 with a link or two, so their markers count as blocked too.
+  const challenge = evidence.links.length < 10 && BOT_CHECK.test(`${evidence.title ?? ''} ${evidence.html ?? ''}`);
+  const blocked = evidence.status >= 400 || evidence.links.length === 0 || challenge;
+  const results = runChecks(websiteChecks, evidence, regions, blocked && (challenge
+    ? 'Not checked. The site showed a bot check ("are you human") page instead of its content.'
+    : `Not checked. The site answered with HTTP ${evidence.status} and ${evidence.links.length} links, which usually means it blocked the scanner.`));
   return { kind: 'website', url: evidence.finalUrl, name: new URL(evidence.finalUrl).hostname, platform: evidence.platform, blocked, httpStatus: evidence.status, scannedAt: new Date().toISOString(), regions, counts: countOf(results), results };
 }
 
-export async function scanProject(dir, regions = DEFAULT_REGIONS) {
+export async function scanProject(dir, regions = DEFAULT_REGIONS, onStep = () => {}) {
+  onStep(0);
   const evidence = await collectProject(dir);
+  onStep(1);
   const results = runChecks(appChecks, evidence, regions, null);
   return { kind: 'app', url: null, name: evidence.appName, framework: evidence.framework, blocked: false, scannedAt: new Date().toISOString(), regions, counts: countOf(results), results };
 }

@@ -2,14 +2,14 @@
 // An app:     node scan.mjs --project path/to/app-source [--html report.html]
 // Many sites: node scan.mjs --sites sites.txt [--out reports] [--regions ...]
 // Weekly re-scans: node scan.mjs --sites sites.txt --history history
-//   writes history/<today>/ and lists what changed since the newest earlier folder.
+//   writes history/<date_time>/ and lists what changed since the newest earlier folder.
 // Client report options: --html report.html (one site), --agency "Agency name", --logo logo.png
 //   sites.txt has one URL per line. Blank lines and lines starting with # are skipped.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DISCLAIMER, parseRegions, regionName, scanProject, scanWebsite } from './engine.mjs';
-import { describe, diffReports, isBad, loadPrevious, previousRunDir } from './changes.mjs';
-import { loadBranding, renderIndex, renderSiteReport } from './report.mjs';
+import { describe, diffReports, isBad, loadPrevious, previousRunDir, runFolderName } from './changes.mjs';
+import { loadBranding, renderIndex, renderSiteReport, ruleList } from './report.mjs';
 
 const ICON = { fail: 'FAIL  ', warn: 'WARN  ', manual: 'CHECK ', pass: 'PASS  ', error: 'ERROR ' };
 
@@ -27,7 +27,7 @@ function printReport(report) {
   console.log(DISCLAIMER);
   console.log(`Regions: ${regions.map(regionName).join(', ')}.${report.kind === 'website' ? " Scanned from this computer's network. Many sites change cookies and banners by visitor location, so results are valid only for visitors where this computer is." : ''}\n`);
   const { fail, warn, manual, pass } = report.counts;
-  console.log(`Summary: ${fail} fail, ${warn} warn, ${manual} need a person, ${pass} pass\n`);
+  console.log(`Summary: ${fail} to fix, ${warn} to review, ${manual} to check by hand, ${pass} with no issue found\n`);
   for (const region of [...new Set(report.results.flatMap((r) => r.rules.map((x) => x.region)))]) {
     console.log(`== ${regionName(region)} ==`);
     for (const r of report.results.filter((x) => x.rules.some((y) => y.region === region))) {
@@ -39,6 +39,7 @@ function printReport(report) {
   console.log('== Details ==');
   for (const r of report.results) {
     console.log(`  ${ICON[r.status]} ${r.title}\n         ${r.detail}`);
+    if (r.status !== 'pass') console.log(`         Rule: ${ruleList(r.rules)}\n         ${r.status === 'manual' ? 'What to do' : 'How to fix'}: ${r.fix}`);
     for (const e of (r.evidence ?? []).slice(0, 8)) console.log(`         - ${e}`);
     if ((r.evidence?.length ?? 0) > 8) console.log(`         - ... ${r.evidence.length - 8} more in the JSON report`);
   }
@@ -48,7 +49,7 @@ const sitesFile = flag('--sites');
 if (sitesFile) {
   // Batch mode: one JSON report per site, plus one summary table across all sites.
   const historyDir = flag('--history');
-  const runName = new Date().toISOString().slice(0, 10);
+  const runName = runFolderName();
   const outDir = historyDir ? join(historyDir, runName) : flag('--out') ?? 'reports';
   const prevDir = historyDir ? previousRunDir(historyDir, runName) : null;
   mkdirSync(outDir, { recursive: true });

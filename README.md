@@ -25,7 +25,7 @@ Open http://127.0.0.1:4173. The page only listens on your own computer.
 
 To see a finished report first, open [`examples/example-app-report.html`](examples/example-app-report.html). It is a scan of `test/bad-app`, a made-up app with planted problems.
 
-Clients, settings and history stay on your computer in `data/`. Set `DATA_DIR` to keep them somewhere else.
+Clients, settings and history stay on your computer in `data/`. Set `DATA_DIR` to keep them somewhere else. Quick-scan reports go to `web-reports/` (`REPORTS_DIR`), and uploads are unpacked in `uploads/` (`UPLOADS_DIR`) and deleted after each scan. `PORT` changes the port.
 
 ## What it checks
 
@@ -89,7 +89,7 @@ node scan.mjs https://www.example.com --html report.html --agency "Your Agency" 
 
 Many-site mode writes `index.html` (open this first), one report per site, and a `summary.csv` that opens in any spreadsheet. A site that errors or blocks the scanner gets its own row and does not stop the rest.
 
-**Weekly re-scans.** Add `--history history`. Each run is saved by date and compared with the previous one, so the report lists what changed, such as "a new tracking pixel appeared". To run it every Monday at 8am on a Mac or Linux machine, add this with `crontab -e`, with your own paths:
+**Weekly re-scans.** Add `--history history`. Each run gets its own folder, named by date and time, and is compared with the run before it, even one from the same day. The report then lists what changed, such as "a new tracking pixel appeared". To run it every Monday at 8am on a Mac or Linux machine, add this line with `crontab -e`, using your own paths:
 
 ```
 0 8 * * 1 cd /path/to/privacy-scanner && node scan.mjs --sites sites.txt --history history >> history/scan.log 2>&1
@@ -105,7 +105,7 @@ Many-site mode writes `index.html` (open this first), one report per site, and a
 
 ## What it cannot do
 
-- **It cannot make anyone lawsuit-proof.** Many legal questions turn on facts a scanner cannot see. Examples are whether a business is large enough for California's privacy law, what its contracts say, and whether a banner's wording is clear. Results that need a person are labelled "Check by hand".
+- **It cannot make anyone lawsuit-proof.** Many legal questions turn on facts a scanner cannot see, such as whether a business is large enough for California's privacy law, what its contracts say, and whether a banner's wording is clear. Results that need a person are labelled "Check by hand".
 - **Automated accessibility scans find only part of the problems.** Deque, which makes axe-core, reports that automated rules catch about 57% of issues. A screen-reader user should still test the site.
 - **Store review is done by people.** The scanner catches the mechanical rules. It cannot predict a reviewer's judgement.
 - **Results depend on where you scan from.** Many sites show EU visitors a consent banner and US visitors none. An EU or UK verdict is only reliable from an EU or UK connection, and a California verdict only from California.

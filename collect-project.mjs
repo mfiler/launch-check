@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'Pods', 'build', 'dist', 'web-build', '.expo', '.next', '.gradle', 'DerivedData', '.turbo', 'coverage', 'vendor']);
-const TEXT_EXT = /\.(js|jsx|ts|tsx|mjs|cjs|json|swift|m|mm|h|kt|kts|java|dart|gradle|xml|plist|xcprivacy|sql|rules|html|md|yml|yaml|toml|env|properties|txt)$|(^|\/)\.env[^/]*$/i;
+const TEXT_EXT = /\.(js|jsx|ts|tsx|mjs|cjs|json|swift|m|mm|h|kt|kts|java|dart|gradle|xml|plist|xcprivacy|sql|rules|html|md|yml|yaml|toml|env|properties|txt|p8|pem|key)$|(^|\/)\.env[^/]*$/i;
 const SOURCE_EXT = /\.(js|jsx|ts|tsx|mjs|swift|m|mm|kt|java|dart|html)$/i;
 
 // iOS permission keys each library needs, and the Expo plugin option that sets the text.
@@ -25,42 +25,85 @@ const IOS_PERMISSIONS = {
   'react-native-image-picker': { _: 'NSPhotoLibraryUsageDescription' },
   'react-native-contacts': { _: 'NSContactsUsageDescription' },
   '@react-native-community/geolocation': { _: 'NSLocationWhenInUseUsageDescription' },
+  'react-native-geolocation-service': { _: 'NSLocationWhenInUseUsageDescription' },
+  'react-native-camera': { _: 'NSCameraUsageDescription', _video: 'NSMicrophoneUsageDescription' },
+  'react-native-image-crop-picker': { _: 'NSPhotoLibraryUsageDescription', _camera: 'NSCameraUsageDescription' },
+  '@react-native-camera-roll/camera-roll': { _: 'NSPhotoLibraryUsageDescription', _save: 'NSPhotoLibraryAddUsageDescription' },
+  '@react-native-community/cameraroll': { _: 'NSPhotoLibraryUsageDescription', _save: 'NSPhotoLibraryAddUsageDescription' },
+  'expo-barcode-scanner': { cameraPermission: 'NSCameraUsageDescription' },
+  'react-native-ble-plx': { _: 'NSBluetoothAlwaysUsageDescription' },
+  'react-native-ble-manager': { _: 'NSBluetoothAlwaysUsageDescription' },
+  'react-native-health': { _: 'NSHealthShareUsageDescription', _update: 'NSHealthUpdateUsageDescription' },
+  '@react-native-voice/voice': { _: 'NSSpeechRecognitionUsageDescription', _mic: 'NSMicrophoneUsageDescription' },
+  'react-native-audio-recorder-player': { _: 'NSMicrophoneUsageDescription' },
+  'react-native-biometrics': { _: 'NSFaceIDUsageDescription' },
+  'react-native-nfc-manager': { _: 'NFCReaderUsageDescription' },
 };
+// A library whose name suggests a protected permission but is not in the table above. Its needs are unknown.
+const SENSITIVE_LIB = /(?:^|[-/@.])(?:camera\w*|photos?|image-picker|media\w*|location|geolocation|contacts|calendars?|microphone|audio-record\w*|bluetooth|ble|health\w*|motion|speech\w*|voice|biometrics?|face-?id|nfc\w*)(?:$|[-/.])/i;
 
 // Outside services the app sends data to, found by package name or by code that calls them.
 const PROVIDERS = [
   { name: 'Supabase', deps: /^@supabase\//, code: /supabase\.co/ },
   { name: 'Firebase / Google', deps: /^(firebase|@react-native-firebase\/)/ },
-  { name: 'Stripe', deps: /^(@stripe\/|stripe$)/, code: /api\.stripe\.com|Stripe\(/ },
-  { name: 'Expo (EAS updates and push notifications)', deps: /^(expo-updates|expo-notifications)$/ },
+  { name: 'Stripe', deps: /^(@stripe\/|stripe$)/, code: /api\.stripe\.com|(buy|checkout)\.stripe\.com|Stripe\(/ },
+  { name: 'PayPal', deps: /paypal/i, code: /paypal\.com/i },
+  { name: 'Braintree', deps: /braintree/i, code: /braintreegateway\.com/i },
+  { name: 'Square', deps: /square-in-app-payments|^square$|react-native-square/i, code: /squareup\.com/i, disclose: /square,? inc|squareup\.com|\bblock,? inc/i },
+  { name: 'Paddle', deps: /paddle/i, code: /paddle\.com/i },
+  { name: 'Lemon Squeezy', deps: /lemonsqueezy/i, code: /lemonsqueezy\.com/i, disclose: /lemon ?squeezy/i },
+  { name: 'Expo (EAS updates and push notifications)', deps: /^(expo-updates|expo-notifications)$/, disclose: /\bexpo\b/i },
   { name: 'Sentry', deps: /^@sentry\// },
   { name: 'RevenueCat', deps: /^react-native-purchases/ },
   { name: 'OneSignal', deps: /onesignal/i },
-  { name: 'Segment', deps: /^@segment\// },
+  { name: 'Segment', deps: /^@segment\//, disclose: /twilio segment|segment\.(com|io)/i },
   { name: 'Amplitude', deps: /amplitude/i },
   { name: 'Mixpanel', deps: /mixpanel/i },
   { name: 'PostHog', deps: /posthog/i },
-  { name: 'Meta (Facebook) SDK', deps: /react-native-fbsdk|facebook/i },
+  { name: 'Meta (Facebook) SDK', deps: /react-native-fbsdk|facebook/i, disclose: /\b(facebook|meta platforms|meta)\b/i },
   { name: 'AppsFlyer', deps: /appsflyer/i },
-  { name: 'Adjust', deps: /adjust/i },
-  { name: 'Branch', deps: /react-native-branch/i },
+  { name: 'Adjust', deps: /adjust/i, disclose: /adjust gmbh|adjust\.(com|io)|adjust sdk/i },
+  { name: 'Branch', deps: /react-native-branch/i, disclose: /branch metrics|branch\.io/i },
+  { name: 'Google Mobile Ads', deps: /^(react-native-google-mobile-ads|expo-ads-admob)$|admob/i, disclose: /\b(google|admob)\b/i },
+  { name: 'AppLovin', deps: /applovin/i },
+  { name: 'ironSource', deps: /ironsource/i },
+  { name: 'Unity Ads', deps: /unity-?ads/i },
+  { name: 'Chartboost', deps: /chartboost/i },
+  { name: 'Vungle / Liftoff', deps: /vungle|liftoff/i, disclose: /\b(vungle|liftoff)\b/i },
+  { name: 'TikTok', deps: /tiktok/i },
+  { name: 'Snap', deps: /snapchat|snap-?kit|^@snap\//i, disclose: /snap,? inc|snapchat|snap\.com/i },
   { name: 'Google Maps', deps: /react-native-maps/ },
   { name: 'Shippo', code: /api\.goshippo\.com|shippo/i },
   { name: 'Twilio', deps: /twilio/i, code: /api\.twilio\.com/ },
   { name: 'SendGrid', deps: /sendgrid/i, code: /api\.sendgrid\.com/ },
-  { name: 'Resend', deps: /^resend$/, code: /api\.resend\.com/ },
+  { name: 'Resend', deps: /^resend$/, code: /api\.resend\.com/, disclose: /resend\.com|resend,? inc/i },
   { name: 'Postmark', deps: /postmark/i, code: /api\.postmarkapp\.com/ },
   { name: 'OpenAI', deps: /^openai$/, code: /api\.openai\.com/ },
   { name: 'Anthropic', deps: /^@anthropic-ai\//, code: /api\.anthropic\.com/ },
 ];
-export const TRACKING_PROVIDERS = ['Meta (Facebook) SDK', 'AppsFlyer', 'Adjust', 'Branch', 'Segment', 'Amplitude', 'Mixpanel'];
+export const TRACKING_PROVIDERS = ['Meta (Facebook) SDK', 'AppsFlyer', 'Adjust', 'Branch', 'Segment', 'Amplitude', 'Mixpanel',
+  'Google Mobile Ads', 'AppLovin', 'ironSource', 'Unity Ads', 'Chartboost', 'Vungle / Liftoff', 'TikTok', 'Snap'];
+export const PAYMENT_PROVIDERS = ['Stripe', 'PayPal', 'Braintree', 'Square', 'Paddle', 'Lemon Squeezy'];
+// How a privacy policy names each provider: a whole brand name, or a brand form for names that are also English words.
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const PROVIDER_DISCLOSURE = Object.fromEntries(PROVIDERS.map((p) => [p.name, p.disclose ?? new RegExp(`\\b${escape(p.name.split(/[ (/]/)[0])}\\b`, 'i')]));
+
+// Push libraries. Each sends a device token to an outside service.
+export const PUSH_LIB = /^(expo-notifications|@notifee\/react-native|react-native-push-notification|react-native-notifications|@react-native-firebase\/messaging|react-native-onesignal|onesignal-expo-plugin)$/;
+
+// Privacy policies of vendors the app uses. Linking one is not the app's own policy.
+const VENDOR_HOST = /(^|\.)(google\.com|apple\.com|stripe\.com|supabase\.(com|io)|expo\.(dev|io)|firebase\.com|clerk\.(com|dev)|facebook\.com|meta\.com|auth0\.com|amazon\.com|microsoft\.com|onesignal\.com|sentry\.io|revenuecat\.com|amplitude\.com|mixpanel\.com|posthog\.com|segment\.(com|io)|twilio\.com|adjust\.com|appsflyer\.com|branch\.io|paypal\.com|squareup\.com|paddle\.com|lemonsqueezy\.com|openai\.com|anthropic\.com|applovin\.com|unity\.com|tiktok\.com|snap\.com|github\.com)$/i;
+const isVendorUrl = (u) => { try { return VENDOR_HOST.test(new URL(u).hostname); } catch { return false; } };
+
+// Source with comments removed: // line comments (at line start or after whitespace, so "https://" survives) and /* */ blocks.
+const stripComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|\s)\/\/[^\n]*/g, '$1');
 
 // Secret formats. Only the file, line and kind are recorded, never the value.
 const SECRET_PATTERNS = [
   ['Stripe live secret key', /\b(sk|rk)_live_[0-9a-zA-Z]{20,}/],
   ['Supabase secret key', /\bsb_secret_[0-9a-zA-Z_-]{20,}/],
   ['AWS access key', /\bAKIA[0-9A-Z]{16}\b/],
-  ['Private key', /-----BEGIN (RSA |EC |OPENSSH |)PRIVATE KEY-----/],
+  ['Private key', /-----BEGIN (RSA |EC |DSA |OPENSSH |ENCRYPTED |)PRIVATE KEY-----/],
   ['Shippo live token', /\bshippo_live_[0-9a-f]{20,}/],
   ['GitHub token', /\bgh[pousr]_[0-9A-Za-z]{30,}/],
   ['Slack token', /\bxox[abpr]-[0-9A-Za-z-]{10,}/],
@@ -97,8 +140,8 @@ function supabaseTables(files, read) {
   const tables = new Map(); // name -> { rls, file }
   const name = (raw) => raw.replace(/"/g, '').replace(/^public\./i, '').toLowerCase();
   for (const f of files.filter((p) => /supabase\/migrations\/.*\.sql$/.test(p)).sort()) {
-    const sql = read(f).replace(/--[^\n]*/g, '');
-    for (const m of sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?([\w."]+)/gi)) {
+    const sql = read(f).replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, '');
+    for (const m of sql.matchAll(/create\s+(?:(?:global|local)\s+)?(?:(?:temp|temporary|unlogged)\s+)?table\s+(?:if\s+not\s+exists\s+)?([\w."]+)/gi)) {
       const n = name(m[1]);
       if (n.includes('.')) continue; // other schemas are not exposed through the public API
       if (!tables.has(n)) tables.set(n, { rls: false, file: f });
@@ -129,7 +172,9 @@ export async function collectProject(root) {
   const cache = new Map();
   const read = (p) => { if (!cache.has(p)) cache.set(p, (() => { try { return readFileSync(join(root, p), 'utf8'); } catch { return ''; } })()); return cache.get(p); };
   const sourceFiles = files.filter((p) => SOURCE_EXT.test(p));
-  const grep = (re) => sourceFiles.filter((p) => re.test(read(p)));
+  const codeCache = new Map();
+  const code = (p) => { if (!codeCache.has(p)) codeCache.set(p, stripComments(read(p))); return codeCache.get(p); };
+  const grep = (re) => sourceFiles.filter((p) => re.test(code(p)));
 
   const pkg = readJson(join(root, 'package.json')) ?? {};
   const deps = { ...pkg.dependencies, ...pkg.devDependencies };
@@ -146,13 +191,13 @@ export async function collectProject(root) {
     const [plugin, opts] = Array.isArray(entry) ? entry : [entry, {}];
     pluginOptions[plugin] = opts ?? {};
     for (const [opt, key] of Object.entries(IOS_PERMISSIONS[plugin] ?? {})) {
-      if (opts?.[opt] === false) iosStrings[key] = false; // explicitly turned off
+      if (opts?.[opt] === false) iosStrings[key] = false;
       else if (typeof opts?.[opt] === 'string') iosStrings[key] = opts[opt];
     }
   }
   for (const [k, v] of Object.entries(expo?.ios?.infoPlist ?? {})) if (/UsageDescription$/.test(k)) iosStrings[k] = v;
   for (const p of files.filter((f) => /(^|\/)Info\.plist$/.test(f) && !/Pods\//.test(f))) {
-    for (const m of read(p).matchAll(/<key>(NS\w+UsageDescription)<\/key>\s*<string>([\s\S]*?)<\/string>/g)) iosStrings[m[1]] ??= m[2];
+    for (const m of read(p).matchAll(/<key>((?:NS|NFC)\w*UsageDescription)<\/key>\s*<string>([\s\S]*?)<\/string>/g)) iosStrings[m[1]] ??= m[2];
   }
   // Which permission keys the app needs, from the libraries it uses.
   const iosNeeded = {};
@@ -165,12 +210,16 @@ export async function collectProject(root) {
       (iosNeeded[key] ??= []).push(lib);
     }
   }
+  const iosUnknownLibs = Object.keys(deps).filter((d) => !IOS_PERMISSIONS[d] && SENSITIVE_LIB.test(d));
 
   const androidPermissions = new Set(expo?.android?.permissions ?? []);
   for (const p of files.filter((f) => f.endsWith('AndroidManifest.xml'))) {
     for (const m of read(p).matchAll(/<uses-permission[^>]*android:name="([^"]+)"/g)) androidPermissions.add(m[1]);
   }
+  // Permissions that Expo config plugins add at build time.
   if (deps['expo-location']) ['android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION'].forEach((x) => androidPermissions.add(x));
+  if (deps['expo-location'] && pluginOptions['expo-location']?.isAndroidBackgroundLocationEnabled) androidPermissions.add('android.permission.ACCESS_BACKGROUND_LOCATION');
+  if (deps['expo-media-library']) androidPermissions.add('android.permission.READ_MEDIA_IMAGES');
   if (deps['expo-contacts']) androidPermissions.add('android.permission.READ_CONTACTS');
   if (deps['expo-camera']) androidPermissions.add('android.permission.CAMERA');
 
@@ -190,7 +239,9 @@ export async function collectProject(root) {
   const providers = PROVIDERS.filter((p) => (p.deps && Object.keys(deps).some((d) => p.deps.test(d))) || (p.code && grep(p.code).length)).map((p) => p.name);
 
   const privacyUrls = [...new Set(sourceFiles.flatMap((p) => [...read(p).matchAll(/https?:\/\/[^\s'"`)<>]*privacy[^\s'"`)<>]*/gi)].map((m) => m[0])))];
-  const privacyPolicy = privacyUrls.length ? await fetchText(privacyUrls[0]) : null;
+  const ownPrivacyUrl = privacyUrls.find((u) => !isVendorUrl(u));
+  const privacyPolicy = ownPrivacyUrl ? await fetchText(ownPrivacyUrl) : null;
+  const vendorPrivacyUrls = privacyUrls.filter(isVendorUrl);
 
   // Google Play's target Android version: native build files first, then expo-build-properties.
   const gradle = files.filter((p) => /android\/(app\/)?build\.gradle(\.kts)?$/.test(p)).map(read).join('\n');
@@ -208,11 +259,11 @@ export async function collectProject(root) {
   return {
     root, appName: expo?.name ?? pkg.name ?? root.split(/[\\/]/).pop(), framework, deps, expo, pluginOptions,
     files, sourceFiles, tracked, grep, read,
-    iosStrings, iosNeeded, androidPermissions: [...androidPermissions],
+    iosStrings, iosNeeded, iosUnknownLibs, androidPermissions: [...androidPermissions],
     privacyManifest: !!expo?.ios?.privacyManifests || files.some((p) => p.endsWith('PrivacyInfo.xcprivacy')),
     encryptionDeclared: expo?.ios?.config?.usesNonExemptEncryption !== undefined || expo?.ios?.infoPlist?.ITSAppUsesNonExemptEncryption !== undefined
       || files.some((p) => p.endsWith('Info.plist') && /ITSAppUsesNonExemptEncryption/.test(read(p))),
-    android, secrets, trackedEnvFiles, providers, privacyUrls, privacyPolicy,
+    android, secrets, trackedEnvFiles, providers, privacyUrls, privacyPolicy, vendorPrivacyUrls,
     supabase: files.some((p) => p.startsWith('supabase/migrations/')) ? supabaseTables(files, read) : null,
     firebaseRules: rulesFiles.map((p) => ({ file: p, open: /allow\s+read\s*,\s*write\s*:\s*if\s+true|allow\s+(read|write)\s*:\s*if\s+true|"\.(read|write)"\s*:\s*true/.test(read(p)) })),
   };

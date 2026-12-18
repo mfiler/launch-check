@@ -5,10 +5,15 @@ import { extname } from 'node:path';
 import { describe, isBad } from './changes.mjs';
 import { regionName } from './engine.mjs';
 
-const regionList = (regions) => (Array.isArray(regions) ? regions : String(regions).split(',')).map(regionName).join(', ');
+// Short place names for reports. The web page's longer labels explain the US option; a report does not need to.
+const SHORT = { US: 'United States', 'US-CA': 'California', UK: 'United Kingdom', EU: 'European Union' };
+const shortName = (code) => SHORT[code] ?? regionName(code);
+const regionList = (regions) => (Array.isArray(regions) ? regions : String(regions).split(',')).map(shortName).join(', ');
 
 const LABEL = { fail: 'Fix', warn: 'Review', manual: 'Check by hand', pass: 'No issue found' };
 const ORDER = ['fail', 'warn', 'manual', 'pass'];
+const FOUND = { fail: 'What is wrong.', warn: 'What is wrong.', manual: 'What the scan could not settle.' };
+export const ruleList = (rules) => rules.map((x) => `${x.law}, ${x.cite}${x.region === 'ALL' || x.region in { 'App Store': 1, 'Google Play': 1 } ? '' : ` (${shortName(x.region)})`}`).join('; ');
 
 // A report handed to a client must state findings, never a verdict on the law.
 // The disclaimer is the one place these words may appear, and it is added after this check.
@@ -32,7 +37,7 @@ function header(branding, heading, sub) {
   return `<header>
   <div class="brand">${branding.logoDataUri ? `<img src="${esc(branding.logoDataUri)}" alt="${esc(branding.agency || 'Agency logo')}">` : ''}${branding.agency ? `<span>Prepared by ${owned(branding.agency)}</span>` : ''}</div>
   <h1>${heading}</h1>
-  <p class="sub">${sub}</p>
+  ${sub ? `<p class="sub">${sub}</p>` : ''}
 </header>`;
 }
 
@@ -60,31 +65,85 @@ ${body}
 `;
 }
 
+// Findings read like an audit: by severity, then by the places whose rules they concern.
+const SECTION = {
+  fail: ['Fix', 'Clear problems with a rule listed below each one.'],
+  warn: ['Review', 'Likely problems, or guidance not followed. Each needs a decision.'],
+  manual: ['Check by hand', 'Items the scan could not settle. A person needs to look.'],
+  pass: ['No issue found', 'The automated check found nothing. That is not proof the rule is met.'],
+};
+const PLACE_ORDER = ['US', 'US-CA', 'UK', 'EU', 'App Store', 'Google Play', 'ALL'];
+const placesOf = (r) => [...new Set(r.rules.map((x) => x.region))].sort((a, b) => PLACE_ORDER.indexOf(a) - PLACE_ORDER.indexOf(b));
+const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+const placeName = (codes) => (codes.includes('ALL') ? 'All regions' : andList(codes.map((c) => (c === 'App Store' || c === 'Google Play' ? c : shortName(c)))));
+const placeRank = (codes) => codes.map((c) => String(PLACE_ORDER.indexOf(c)).padStart(2, '0')).join('');
+
+function groupByPlace(results) {
+  const groups = new Map();
+  for (const r of results) {
+    const codes = placesOf(r);
+    const key = placeRank(codes);
+    if (!groups.has(key)) groups.set(key, { name: placeName(codes), items: [] });
+    groups.get(key).items.push(r);
+  }
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, g]) => g);
+}
+
+const evidenceList = (r) => (r.evidence?.length ? `<details><summary>What the scan saw (${r.evidence.length})</summary><ul>${r.evidence.map((e) => `<li>${linkify(e)}</li>`).join('')}</ul></details>` : '');
+
+function findingView(r, n) {
+  return `<article class="finding" id="finding-${n}" aria-labelledby="finding-${n}-title">
+  <h4 id="finding-${n}-title"><span class="num">${n}.</span> ${esc(r.title)}</h4>
+  <dl>
+    <dt>${r.status === 'manual' ? 'Open question' : 'What is wrong'}</dt><dd>${esc(r.detail)}</dd>
+    <dt>Rule</dt><dd>${esc(ruleList(r.rules))}</dd>
+    <dt>${r.status === 'manual' ? 'What to do' : 'How to fix'}</dt><dd>${esc(r.fix)}</dd>
+  </dl>
+  ${evidenceList(r)}
+</article>`;
+}
+
+const passView = (r) => `<li><strong>${esc(r.title)}.</strong> ${esc(r.detail)} <span class="laws">Rule: ${esc(ruleList(r.rules))}.</span>${evidenceList(r)}</li>`;
+
 export function renderSiteReport(report, branding, disclaimer) {
   const host = report.name;
   const isApp = report.kind === 'app';
   const date = report.scannedAt.slice(0, 10);
-  const sorted = [...report.results].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
-  const tiles = ORDER.map((s) => `<div class="tile ${s}"><span class="n">${report.counts[s]}</span><span>${LABEL[s]}</span></div>`).join('');
-
-  const findings = sorted.map((r) => `<article class="finding ${r.status}">
-  <div class="head"><span class="chip ${r.status}">${LABEL[r.status]}</span><h3>${esc(r.title)}</h3></div>
-  <p>${esc(r.detail)}</p>
-  ${r.status === 'pass' ? '' : `<p class="fix"><strong>What to do.</strong> ${esc(r.fix)}</p>`}
-  <p class="laws">Relates to: ${r.rules.map((x) => `${esc(x.law)}, ${esc(x.cite)}`).join('; ')}</p>
-  ${r.evidence?.length ? `<details><summary>What the scan saw (${r.evidence.length})</summary><ul>${r.evidence.map((e) => `<li>${linkify(e)}</li>`).join('')}</ul></details>` : ''}
-</article>`).join('\n');
-
-  const what = isApp ? `${esc(host)} app (${esc(report.framework)} project)` : `<a href="${esc(report.url)}">${esc(host)}</a>${report.platform ? ` · built on ${esc(report.platform)}` : ''}`;
-  const body = `${header(branding, isApp ? 'App privacy and store-review findings' : 'Website privacy and accessibility findings', `${what} · scanned ${date} · ${esc(regionList(report.regions))}${isApp ? ', App Store, Google Play' : ''}`)}
-${report.blocked ? `<p class="blocked">The site blocked the automated scan (HTTP ${esc(report.httpStatus)}), so nothing below was checked. Rerun the scan from a different network, or check these items by hand.</p>` : ''}
-<section aria-label="Summary" class="tiles">${tiles}</section>
-${changesSection(report)}
-<p class="where">${isApp ? 'The scan read the app’s source code and settings. It did not run the app, so anything decided at run time, such as what a server sends, needs a person to confirm.' : 'The scan opened the site four times from one location: as a visitor who clicks nothing, with the Global Privacy Control signal on, as a visitor who clicks “reject all”, and on the privacy policy page. It checked accessibility on the home page and up to three more pages. Many sites show different banners and trackers depending on where the visitor is, so results apply to visitors where the scan ran.'}</p>
-<section aria-label="Findings">
-<h2>Findings</h2>
-${findings}
+  let n = 0;
+  const sections = ORDER.filter((s) => report.counts[s]).map((s) => {
+    const results = report.results.filter((r) => r.status === s);
+    const groups = groupByPlace(results).map((g) => `<section class="place" aria-labelledby="${s}-${placeRank(placesOf(g.items[0]))}">
+  <h3 id="${s}-${placeRank(placesOf(g.items[0]))}">${esc(g.name)}</h3>
+  ${s === 'pass' ? `<ul class="passes">${g.items.map(passView).join('')}</ul>` : g.items.map((r) => findingView(r, ++n)).join('\n')}
+</section>`).join('\n');
+    return `<section class="severity ${s}" id="${s}" aria-labelledby="${s}-title">
+<h2 id="${s}-title">${SECTION[s][0]} <span class="count">(${results.length})</span></h2>
+<p class="where">${SECTION[s][1]}</p>
+${groups}
 </section>`;
+  }).join('\n');
+
+  const summary = `<table class="summary">
+<caption>Summary of findings</caption>
+<thead><tr><th scope="col">Result</th><th scope="col">Findings</th><th scope="col">Meaning</th></tr></thead>
+<tbody>${ORDER.map((s) => `<tr><th scope="row">${report.counts[s] ? `<a href="#${s}">${SECTION[s][0]}</a>` : SECTION[s][0]}</th><td class="${report.counts[s] && s !== 'pass' ? s : ''}">${report.counts[s]}</td><td>${SECTION[s][1]}</td></tr>`).join('')}</tbody>
+</table>`;
+
+  const what = isApp ? `${esc(host)} (${esc(report.framework)} project)` : `<a href="${esc(report.url)}">${esc(host)}</a>`;
+  const facts = `<dl class="facts">
+  <dt>${isApp ? 'App' : 'Website'}</dt><dd>${what}</dd>
+  <dt>Scanned</dt><dd>${date}</dd>
+  <dt>Rules for</dt><dd>${esc(regionList(report.regions))}${isApp ? ', App Store, Google Play' : ''}</dd>
+  ${!isApp && report.platform ? `<dt>Runs on</dt><dd>${esc(report.platform)}</dd>` : ''}
+</dl>`;
+  const body = `${header(branding, isApp ? 'App privacy and store-review findings' : 'Website privacy and accessibility findings', '')}
+${facts}
+${report.blocked ? `<p class="blocked">The site blocked the automated scan (HTTP ${esc(report.httpStatus)}), so nothing below was checked. Rerun the scan from a different network, or check these items by hand.</p>` : ''}
+${summary}
+${changesSection(report)}
+<h2>How this scan worked</h2>
+<p class="where">${isApp ? 'The scan read the app’s source code and settings. It did not run the app, so anything decided at run time, such as what a server sends, needs a person to confirm.' : 'The scan opened the site four times from one location: as a visitor who clicks nothing, with the Global Privacy Control signal on, as a visitor who clicks “reject all”, and on the privacy policy page. It checked accessibility on the home page and up to three more pages. Many sites show different banners and trackers depending on where the visitor is, so results apply to visitors where the scan ran.'}</p>
+${sections}`;
   return page(`Findings for ${esc(host)}, ${date}`, body, disclaimer);
 }
 
@@ -111,7 +170,7 @@ export function renderIndex(rows, branding, disclaimer, { title } = {}) {
   const heading = title ? `Findings for ${owned(title)}` : hasApps ? 'Findings across sites and apps' : 'Website findings across sites';
   const body = `${header(branding, heading, `${rows.length} ${noun} · ${title ? 'latest scans as of' : 'scanned'} ${date} · ${esc(regionList(rows.find((r) => r.report)?.report.regions ?? ''))}`)}
 ${indexChanges(rows)}
-<section aria-label="${hasApps ? 'Sites and apps' : 'Sites'}">
+<section aria-label="${hasApps ? 'Sites and apps' : 'Sites'}" class="scroll" tabindex="0">
 <table>
 <thead><tr><th scope="col">${hasApps ? 'Site or app' : 'Site'}</th>${ORDER.map((s) => `<th scope="col">${LABEL[s]}</th>`).join('')}</tr></thead>
 <tbody>
@@ -152,54 +211,66 @@ function indexChanges(rows) {
 }
 
 const CSS = `
-:root { --ink: #1d2433; --muted: #5b6475; --line: #e3e6ec; --bg: #f7f8fa;
-  --fail: #b42318; --fail-bg: #fef3f2; --warn: #93370d; --warn-bg: #fffaeb;
-  --manual: #344054; --manual-bg: #eef1f5; --pass: #067647; --pass-bg: #ecfdf3; }
+:root { --ink: #1d2433; --muted: #5b6475; --line: #d5d9e0; --soft: #f4f5f7; --link: #1849a9;
+  --fail: #b42318; --warn: #93370d; --manual: #344054; --pass: #067647; }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 820px; margin: 0 auto; padding: 40px 24px 64px; }
-header { border-bottom: 1px solid var(--line); padding-bottom: 20px; margin-bottom: 24px; }
-.brand { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; min-height: 8px; }
+body { margin: 0; background: #fff; color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 40px 24px 64px; }
+a { color: var(--link); }
+a:focus-visible, summary:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; border-radius: 2px; }
+summary { cursor: pointer; }
+header { border-bottom: 2px solid var(--ink); padding-bottom: 16px; margin-bottom: 20px; }
+.brand { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; }
 .brand img { max-height: 40px; max-width: 180px; }
-h1 { font-size: 28px; line-height: 1.2; margin: 16px 0 6px; }
-h2 { font-size: 20px; margin: 32px 0 12px; }
-h3 { font-size: 17px; margin: 0; }
+h1 { font-size: 28px; line-height: 1.2; margin: 12px 0 0; }
+h2 { font-size: 21px; line-height: 1.3; margin: 40px 0 8px; }
+h3 { font-size: 17px; margin: 24px 0 4px; color: var(--muted); font-weight: 600; }
+h4 { font-size: 17px; line-height: 1.35; margin: 0 0 8px; }
 .sub, .where, .laws { color: var(--muted); }
-.sub { margin: 0; }
-a { color: #1849a9; }
-.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-.tile { background: #fff; border: 1px solid var(--line); border-top: 4px solid; border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; font-size: 14px; }
-.tile .n { font-size: 30px; font-weight: 700; line-height: 1.1; }
-.tile.fail { border-top-color: var(--fail); } .tile.warn { border-top-color: #dc6803; }
-.tile.manual { border-top-color: #667085; } .tile.pass { border-top-color: var(--pass); }
-.where { font-size: 14px; margin: 16px 0 0; }
-.finding { background: #fff; border: 1px solid var(--line); border-left: 4px solid; border-radius: 8px; padding: 16px 20px; margin-bottom: 12px; break-inside: avoid; }
-.finding.fail { border-left-color: var(--fail); } .finding.warn { border-left-color: #dc6803; }
-.finding.manual { border-left-color: #667085; } .finding.pass { border-left-color: var(--pass); }
-.finding p { margin: 8px 0 0; }
-.head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.chip { font-size: 13px; font-weight: 600; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
-.chip.fail { color: var(--fail); background: var(--fail-bg); } .chip.warn { color: var(--warn); background: var(--warn-bg); }
-.chip.manual { color: var(--manual); background: var(--manual-bg); } .chip.pass { color: var(--pass); background: var(--pass-bg); }
-.fix { background: var(--bg); border-radius: 6px; padding: 10px 12px; }
-.laws { font-size: 13px; }
+.sub { margin: 4px 0 0; }
+.where { margin: 0 0 8px; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 24px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.severity { border-top: 2px solid var(--ink); margin-top: 40px; }
+.severity > h2 { margin-top: 16px; }
+.severity.fail > h2 { color: var(--fail); } .severity.warn > h2 { color: var(--warn); }
+.count { font-weight: 400; }
+.finding { border-top: 1px solid var(--line); padding: 16px 0; break-inside: avoid; }
+.place > .finding:first-of-type { border-top: 0; padding-top: 8px; }
+.num { color: var(--muted); font-variant-numeric: tabular-nums; }
+.finding dl { display: grid; grid-template-columns: 9.5em 1fr; gap: 6px 16px; margin: 0; }
+.finding dt { color: var(--muted); font-weight: 600; font-size: 15px; }
+.finding dd { margin: 0; overflow-wrap: anywhere; }
+.passes { margin: 0; padding-left: 20px; }
+.passes li { margin: 0 0 10px; }
+.laws { font-size: 14px; }
 details { margin-top: 10px; font-size: 14px; }
-summary { cursor: pointer; color: var(--muted); }
+summary { color: var(--muted); }
 details ul { margin: 8px 0 0; padding-left: 20px; overflow-wrap: anywhere; }
-.blocked { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 12px 16px; font-weight: 600; }
-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; }
-th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); }
-td { text-align: center; }
-thead th { color: var(--muted); font-weight: 600; font-size: 13px; text-align: center; }
-thead th:first-child { text-align: left; }
+.blocked { border: 2px solid var(--warn); color: var(--warn); padding: 12px 16px; font-weight: 600; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+caption { text-align: left; font-weight: 600; font-size: 17px; margin-bottom: 6px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+thead th { color: var(--muted); font-weight: 600; font-size: 14px; border-bottom: 2px solid var(--line); }
+.summary td:nth-child(2) { font-variant-numeric: tabular-nums; font-weight: 600; }
 td.fail { color: var(--fail); font-weight: 700; } td.warn { color: var(--warn); font-weight: 700; } td.manual { color: var(--manual); font-weight: 700; }
-.notice { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 16px; color: var(--muted); font-size: 14px; }
+.scroll { overflow-x: auto; }
+.notice { margin-top: 48px; border-top: 2px solid var(--ink); padding-top: 12px; color: var(--muted); font-size: 14px; }
 .notice h2 { font-size: 15px; margin: 0 0 4px; color: var(--ink); }
-.changes { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 4px 20px 12px; margin: 20px 0; }
-.changes h2 { font-size: 17px; margin: 14px 0 8px; }
+.changes { border: 1px solid var(--line); padding: 4px 16px 12px; margin: 24px 0; }
+.changes h2 { font-size: 17px; margin: 12px 0 8px; }
 .changes ul { list-style: none; margin: 0; padding: 0; }
 .changes li { padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .changes li:first-child { border-top: 0; }
-@media (max-width: 600px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
-@media print { body { background: #fff; } main { padding: 0; } .finding, .tile, table { border-color: #ccc; } summary { display: none; } }
+.chip { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.chip.fail { color: var(--fail); } .chip.pass { color: var(--pass); }
+@media (max-width: 600px) {
+  main { padding: 24px 16px 48px; }
+  h1 { font-size: 23px; } h2 { font-size: 19px; }
+  .finding dl { grid-template-columns: 1fr; gap: 2px; }
+  .finding dd { margin-bottom: 8px; }
+  .summary td:nth-child(3), .summary th:nth-child(3) { display: none; }
+}
+@media print { main { max-width: none; padding: 0; } a { color: inherit; } }
 `;

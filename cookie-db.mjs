@@ -1,7 +1,5 @@
-// The Open Cookie Database (Apache-2.0, github.com/jkwakman/Open-Cookie-Database): names, owners and
-// purposes of known cookies. Only cookie names are used: its domain column is too inconsistent to
-// identify tracker hosts (hotjar.com mapped to another vendor in testing). Downloaded once, cached in .cache/ and refreshed every
-// 30 days. If it cannot be downloaded, lookups return null and the checks fall back to their built-in lists.
+// The Open Cookie Database (Apache-2.0, github.com/jkwakman/Open-Cookie-Database), matched by cookie name only:
+// its domain column is too inconsistent. Cached in .cache/ for 30 days; offline, lookups return null.
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';

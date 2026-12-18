@@ -1,5 +1,6 @@
 .DS_Store
-.claude/
+.claude/*
+!.claude/skills/
 node_modules/
 .cache/
 data/
@@ -9,3 +10,7 @@ reports/
 history/
 # Private planning notes, not part of the public tool
 PLAN.md
+.verify-evidence/
+# Local secrets never belong in the public repo
+.env
+.env.*
