@@ -116,6 +116,8 @@ export const cases = [
 
   { id: 'law-ai-vendor-disclosure', name: 'policy never mentions AI', evidence: P({ 'package.json': pk({ openai: '^5.0.0' }), 'lib/ai.ts': LLM_CALL }, policy('We collect your email to run the service.')), want: 'warn' },
   { id: 'law-ai-vendor-disclosure', name: 'policy names OpenAI', evidence: P({ 'package.json': pk({ openai: '^5.0.0' }), 'lib/ai.ts': LLM_CALL }, policy('We send your messages to OpenAI to generate answers.')), want: 'pass' },
+  { id: 'law-ai-vendor-disclosure', name: 'policy kept in the repo (web/privacy.html) names the AI provider', evidence: P({ 'package.json': pk({ openai: '^5.0.0' }), 'lib/ai.ts': LLM_CALL, 'web/privacy.html': `<html><body><h1>Privacy policy</h1><p>${'We collect your email address and the messages you write so the service works. '.repeat(5)}We send your messages to OpenAI to generate answers.</p><script>var x = 'OpenAI';</script></body></html>` }), want: 'pass' },
+  { id: 'law-ai-vendor-disclosure', name: 'policy kept in the repo (docs/privacy.md) never mentions AI', evidence: P({ 'package.json': pk({ openai: '^5.0.0' }), 'lib/ai.ts': LLM_CALL, 'docs/privacy.md': `# Privacy policy\n\n${'We collect your email address so you can sign in and so we can reach you about your account. '.repeat(5)}` }), want: 'warn' },
   { id: 'law-ai-vendor-disclosure', name: 'no policy text', evidence: P({ 'package.json': pk({ openai: '^5.0.0' }), 'lib/ai.ts': LLM_CALL }), want: 'manual' },
 
   { id: 'law-automated-decisions', name: 'AI screens job candidates', evidence: P({ 'app/api/screen/route.ts': `${LLM_CALL}\nexport async function screen(candidate) { const r = await ask(candidate.resume); if (r.score > 7) approve(candidate); }` }), want: 'manual' },

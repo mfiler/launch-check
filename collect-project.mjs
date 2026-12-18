@@ -140,6 +140,43 @@ function gitTrackedFiles(root) {
 
 const readJson = (path) => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; } };
 
+// Plain text of an HTML or Markdown document.
+const docText = (raw, file) => (/\.html?$/i.test(file)
+  ? raw.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&rsquo;/g, "'")
+  : raw.replace(/^---[\s\S]*?\n---/, ' ').replace(/[#*_`>|]/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')).replace(/\s+/g, ' ').trim();
+
+// Scheduled jobs: Vercel crons, Supabase pg_cron jobs in migrations, GitHub Actions schedules, Netlify and Cloudflare crons.
+function readCrons(files, read, statements) {
+  const crons = [];
+  const lineOf = (text, i) => text.slice(0, i).split('\n').length;
+  for (const f of files.filter((p) => /(^|\/)vercel\.json$/.test(p))) {
+    let j = null;
+    try { j = JSON.parse(read(f)); } catch { /* not JSON */ }
+    for (const c of j?.crons ?? []) crons.push({ source: 'Vercel', file: f, line: lineOf(read(f), read(f).indexOf(c.path)), name: c.path, schedule: c.schedule, target: c.path });
+  }
+  const jobs = new Map();
+  for (const s of statements) {
+    for (const m of s.full.matchAll(/cron\.schedule\s*\(\s*(?:'([^']*)'\s*,\s*)?'([^']*)'\s*,\s*(\$(\w*)\$[\s\S]*?\$\4\$|'(?:[^']|'')*')/gi)) {
+      const body = m[3];
+      const fn = body.match(/functions\/v1\/([\w-]+)/)?.[1];
+      const name = m[1] ?? fn ?? body.replace(/\s+/g, ' ').slice(0, 40);
+      jobs.set(name, { source: 'Supabase pg_cron', file: s.file, line: s.line, name, schedule: m[2], target: fn ? `supabase/functions/${fn}` : body.replace(/^\$\w*\$|\$\w*\$$|^'|'$/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) });
+    }
+    for (const m of s.full.matchAll(/cron\.unschedule\s*\(\s*'([^']*)'/gi)) if (!/cron\.schedule/i.test(s.full)) jobs.delete(m[1]);
+  }
+  crons.push(...jobs.values());
+  for (const f of files.filter((p) => /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$/.test(p))) {
+    const raw = read(f);
+    for (const m of raw.matchAll(/^\s*-?\s*cron:\s*['"]([^'"]+)['"]/gm)) crons.push({ source: 'GitHub Actions', file: f, line: lineOf(raw, m.index), name: f.split('/').pop(), schedule: m[1], target: raw.match(/https?:\/\/[^\s'"]+/)?.[0] ?? f });
+  }
+  for (const f of files.filter((p) => /(^|\/)(netlify\.toml|wrangler\.toml)$/.test(p))) {
+    const raw = read(f);
+    for (const m of raw.matchAll(/\[functions\.["']?([\w-]+)["']?\]\s*\n\s*schedule\s*=\s*["']([^"']+)["']/g)) crons.push({ source: 'Netlify', file: f, line: lineOf(raw, m.index), name: m[1], schedule: m[2], target: `netlify/functions/${m[1]}` });
+    for (const m of raw.matchAll(/crons\s*=\s*\[([^\]]*)\]/g)) for (const s of m[1].matchAll(/["']([^"']+)["']/g)) crons.push({ source: 'Cloudflare', file: f, line: lineOf(raw, m.index), name: 'scheduled worker', schedule: s[1], target: f });
+  }
+  return crons;
+}
+
 async function fetchText(url) {
   try {
     const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(15000) });
@@ -226,7 +263,7 @@ export async function collectProject(root) {
 
   const privacyUrls = [...new Set(sourceFiles.flatMap((p) => [...read(p).matchAll(/https?:\/\/[^\s'"`)<>]*privacy[^\s'"`)<>]*/gi)].map((m) => m[0]).filter((u) => !/[${}]/.test(u))))];
   const ownPrivacyUrl = privacyUrls.find((u) => !isVendorUrl(u));
-  const privacyPolicy = ownPrivacyUrl ? await fetchText(ownPrivacyUrl) : null;
+  let privacyPolicy = ownPrivacyUrl ? await fetchText(ownPrivacyUrl) : null;
   const vendorPrivacyUrls = privacyUrls.filter(isVendorUrl);
 
   // Google Play's target Android version: native build files first, then expo-build-properties.
@@ -249,6 +286,19 @@ export async function collectProject(root) {
   const sqlFiles = appFiles.filter((f) => /\.sql$/i.test(f) && !/(^|\/)seed[^/]*\.sql$/i.test(f) && (/(^|\/)supabase\//.test(f) || providers.includes('Supabase'))).sort();
   const schema = { sqlFiles, ...parseSql(sqlFiles, read), prisma: parsePrisma(appFiles.filter((f) => /\.prisma$/.test(f)), read) };
 
+  // Legal pages kept in the repo. Policy checks fall back to them when the live privacy URL cannot be read.
+  const legalDocs = {};
+  for (const f of appFiles.filter((p) => /^(?:(?:web|public|docs?|legal|static|site|www|content)\/(?:[\w-]+\/)*)?[\w.-]*(privacy|terms|tos|refund|returns?|cancellation)[\w.-]*\.(html?|mdx?|txt)$/i.test(p))) {
+    const name = f.split('/').pop().toLowerCase();
+    const kind = /privacy/.test(name) ? 'privacy' : /terms|tos/.test(name) ? 'terms' : 'refund';
+    const text = docText(read(f), f);
+    if (text.length > 300 && text.length > (legalDocs[kind]?.text.length ?? 0)) legalDocs[kind] = { file: f, text };
+  }
+  const livePolicyRead = privacyPolicy && privacyPolicy.status >= 200 && privacyPolicy.status < 400 && privacyPolicy.text.length > 500;
+  if (!livePolicyRead && legalDocs.privacy) privacyPolicy = { url: null, status: null, ...privacyPolicy, text: legalDocs.privacy.text, textFrom: legalDocs.privacy.file };
+
+  const crons = readCrons(appFiles, read, schema.statements);
+
   const rulesFiles = appFiles.filter((p) => /(firestore|storage|database)\.rules$|database\.rules\.json$/.test(p));
 
   return {
@@ -258,7 +308,7 @@ export async function collectProject(root) {
     privacyManifest: !!expo?.ios?.privacyManifests || appFiles.some((p) => p.endsWith('PrivacyInfo.xcprivacy')),
     encryptionDeclared: expo?.ios?.config?.usesNonExemptEncryption !== undefined || expo?.ios?.infoPlist?.ITSAppUsesNonExemptEncryption !== undefined
       || appFiles.some((p) => p.endsWith('Info.plist') && /ITSAppUsesNonExemptEncryption/.test(read(p))),
-    android, secrets, trackedEnvFiles, providers, privacyUrls, privacyPolicy, vendorPrivacyUrls,
+    android, secrets, trackedEnvFiles, providers, privacyUrls, privacyPolicy, vendorPrivacyUrls, legalDocs, crons,
     schema,
     supabase: appFiles.some((p) => p.startsWith('supabase/migrations/')) ? [...schema.tables.values()].filter((t) => t.schema === 'public').map((t) => ({ table: t.name, rls: t.rls, file: t.file })) : null,
     firebaseRules: rulesFiles.map((p) => ({ file: p, open: /allow\s+read\s*,\s*write\s*:\s*if\s+true|allow\s+(read|write)\s*:\s*if\s+true|"\.(read|write)"\s*:\s*true/.test(read(p)) })),

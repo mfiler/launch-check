@@ -695,6 +695,7 @@ export const checks = [
       for (const f of src(ev)) {
         const c = code(ev, f);
         if (!SECRETISH.test(c)) continue;
+        const before = found.length;
         // The secret is an env read, or a variable assigned from one.
         const isSecret = (v) => SECRETISH.test(v) && (ENV.test(v) || new RegExp(`\\b${esc(v)}\\s*=\\s*[^;\\n]*(${ENV.source})`).test(c));
         // if (secret && given !== secret) reject: skipped entirely while the secret is unset.
@@ -714,6 +715,8 @@ export const checks = [
           const call = c.match(new RegExp(`\\b${h.m[1]}\\s*=\\s*await\\s+[\\w.]+\\.rpc\\(\\s*['"\`](\\w+)`))?.[1];
           if (call && /verify|check|valid|auth|secret|cron/i.test(call)) found.push(`${at(h)}: rejects only when ${call} returns false; if the call errors, data is null and the request goes through`);
         }
+        const job = (ev.crons ?? []).find((x) => f === x.target || f.startsWith(`${x.target}/`) || (x.target.startsWith('/') && new RegExp(`${esc(x.target.slice(1))}[/.]`).test(f)));
+        if (job) for (let i = before; i < found.length; i++) found[i] += ` (the ${job.source} job "${job.name}" calls it on schedule ${job.schedule})`;
       }
       // SQL check functions that return true while the stored secret is null or empty.
       for (const fn of ev.schema?.functions?.values() ?? []) {

@@ -157,11 +157,12 @@ export const appChecks = [
     fix: 'Link the privacy policy inside the app (for example in settings and at sign-up) and enter the same URL in App Store Connect and the Play Console.',
     rules: [APPLE('5.1.1(i)'), PLAY('User Data'), { region: 'US-CA', law: 'CalOPPA (covers apps)', cite: 'Cal. Bus. & Prof. Code 22575' }, { region: 'EU', law: 'GDPR', cite: 'Art. 12-13' }, { region: 'UK', law: 'UK GDPR', cite: 'Art. 12-13' }],
     run: (ev) => {
-      if (!ev.privacyPolicy && ev.vendorPrivacyUrls.length) return { status: 'manual', detail: `The only privacy links in the code belong to services the app uses, not to the app: ${ev.vendorPrivacyUrls.map((u) => new URL(u).hostname).join(', ')}.`, fix: 'Link the app\'s own privacy policy, or confirm it is linked in a way the scan cannot see, such as a URL loaded from a server.', evidence: ev.vendorPrivacyUrls };
-      if (!ev.privacyPolicy) return { status: 'fail', detail: 'The app\'s code contains no privacy policy URL.' };
+      const inRepo = ev.privacyPolicy?.textFrom ? ` The repository has a privacy policy at ${ev.privacyPolicy.textFrom}, which the other checks read instead.` : '';
+      if (!ev.privacyPolicy?.url && ev.vendorPrivacyUrls.length) return { status: 'manual', detail: `The only privacy links in the code belong to services the app uses, not to the app: ${ev.vendorPrivacyUrls.map((u) => new URL(u).hostname).join(', ')}.${inRepo}`, fix: 'Link the app\'s own privacy policy, or confirm it is linked in a way the scan cannot see, such as a URL loaded from a server.', evidence: ev.vendorPrivacyUrls };
+      if (!ev.privacyPolicy?.url) return { status: 'fail', detail: `The app's code contains no privacy policy URL.${inRepo}`, fix: `Publish the privacy policy at a public URL and link it inside the app${ev.privacyPolicy?.textFrom ? ` (${ev.privacyPolicy.textFrom} could be that page)` : ''}, then enter the same URL in App Store Connect and the Play Console.` };
       const ok = ev.privacyPolicy.status >= 200 && ev.privacyPolicy.status < 400 && ev.privacyPolicy.text.length > 500;
       return ok ? { status: 'pass', detail: 'The app links to a privacy policy that loads.', evidence: [ev.privacyPolicy.url] }
-        : { status: 'fail', detail: `The privacy policy link did not load a full page (HTTP ${ev.privacyPolicy.status}${ev.privacyPolicy.error ? `, ${ev.privacyPolicy.error}` : ''}).`, fix: `Repair ${ev.privacyPolicy.url} so it loads the full policy, or link the current policy page.`, evidence: [ev.privacyPolicy.url] };
+        : { status: 'fail', detail: `The privacy policy link did not load a full page (HTTP ${ev.privacyPolicy.status}${ev.privacyPolicy.error ? `, ${ev.privacyPolicy.error}` : ''}).${inRepo}`, fix: `Repair ${ev.privacyPolicy.url} so it loads the full policy, or link the current policy page.`, evidence: [ev.privacyPolicy.url] };
     },
   },
   {

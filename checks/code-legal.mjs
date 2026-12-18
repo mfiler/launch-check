@@ -665,7 +665,7 @@ export const checks = [
       const up = grep(ev, UPLOAD);
       if (!up.length) return { status: 'pass', detail: 'No user upload code found.' };
       const DMCA = /dmca|copyright agent|designated agent|copyright infringement|takedown/i;
-      const terms = [...grepUi(ev, DMCA), ...(DMCA.test(ev.privacyPolicy?.text ?? '') ? ['privacy policy'] : [])];
+      const terms = [...grepUi(ev, DMCA), ...(DMCA.test(ev.privacyPolicy?.text ?? '') ? ['privacy policy'] : []), ...(DMCA.test(ev.legalDocs?.terms?.text ?? '') ? [ev.legalDocs.terms.file] : [])];
       return { status: 'manual', detail: `People can upload files or images (${names(up)}).${terms.length ? ` Copyright or takedown wording found in ${names(terms)}.` : ' No DMCA or takedown wording found in the app.'}`, fix: `Have you registered a DMCA designated agent at dmca.copyright.gov, and is the registration less than 3 years old? Without it you lose the safe harbor for what users upload. Also confirm the terms name a takedown address${terms.length ? '' : ' (none found in the app)'} and that reported intimate images are removed within 48 hours.`, evidence: where(ev, up, UPLOAD) };
     },
   },
