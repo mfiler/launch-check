@@ -9,7 +9,7 @@ First release.
 - 393 checks: 148 for websites and 245 for app and web source code and built apps (.ipa, .apk, .aab), covering privacy, cookie consent, security, money leaks, accessibility, consumer law and App Store and Google Play rules.
 - Regions: United States, California, United Kingdom, European Union, Canada, Quebec, Australia and Brazil.
 - A short report for people, and a Markdown fix list with every location and full citations for AI coding agents.
-- `npx launch-check`, a GitHub Action, an MCP server for AI agents (`launch-check mcp`), a local web page for agencies, and a hosted mode.
+- `npx @mfiler/launch-check`, a GitHub Action, an MCP server for AI agents (`launch-check mcp`), a local web page for agencies, and a hosted mode.
 - Known vulnerabilities in installed packages, checked against a local copy of the OSV database. Packages reached only through build tools, such as the Expo command line, are reported for review instead of as problems to fix.
 
 ### Rule corrections in this release

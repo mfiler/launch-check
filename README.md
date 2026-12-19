@@ -11,9 +11,9 @@ Each finding names the law or store rule it relates to, for the places you choos
 Needs [Node.js](https://nodejs.org) 20 or newer and Google Chrome.
 
 ```bash
-npx launch-check https://www.example.com                       # scan a website
-npx launch-check --project . --html report.html               # scan the project in this folder
-npx launch-check serve                                         # the web page, at http://127.0.0.1:4173
+npx @mfiler/launch-check https://www.example.com                       # scan a website
+npx @mfiler/launch-check --project . --html report.html               # scan the project in this folder
+npx @mfiler/launch-check serve                                         # the web page, at http://127.0.0.1:4173
 ```
 
 Or work from a copy of this repository: `npm install`, then `npm start` for the page or `node scan.mjs` with the same options. The page only listens on your own computer.
@@ -60,10 +60,10 @@ Every report comes with a fix list (`report-fixes.md`) written for an agent: eac
 Agents that support the Model Context Protocol (Claude Code, Cursor, Windsurf and others) can also run the scan themselves. In Claude Code:
 
 ```bash
-claude mcp add launch-check -- npx -y launch-check mcp
+claude mcp add launch-check -- npx -y @mfiler/launch-check mcp
 ```
 
-For other agents, add a server whose command is `npx` with the arguments `-y launch-check mcp`. It offers two tools, `scan_project` and `scan_website`, which return the fix list.
+For other agents, add a server whose command is `npx` with the arguments `-y @mfiler/launch-check mcp`. It offers two tools, `scan_project` and `scan_website`, which return the fix list.
 
 ## What it checks
 
@@ -158,8 +158,8 @@ Many-site mode writes `index.html` (open this first), one report per site, and a
 **Known vulnerabilities.** Project scans compare every installed package version with a local copy of the OSV vulnerability database. Scans never download it. Run this once, then weekly:
 
 ```bash
-npx launch-check update-osv              # npm, Pub (Flutter) and PyPI
-npx launch-check update-osv RubyGems     # another ecosystem, named as OSV names it
+npx @mfiler/launch-check update-osv              # npm, Pub (Flutter) and PyPI
+npx @mfiler/launch-check update-osv RubyGems     # another ecosystem, named as OSV names it
 ```
 
 Without it, that check asks you to run the command.

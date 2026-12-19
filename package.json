@@ -1,5 +1,5 @@
 {
-  "name": "launch-check",
+  "name": "@mfiler/launch-check",
   "version": "0.1.0",
   "description": "Check a website or app project before launch for privacy, security, money-leak, accessibility, consumer-law and app store problems in the US, UK, EU, Canada, Australia and Brazil. Writes a short report and a fix list for AI coding agents. Not legal advice.",
   "type": "module",
@@ -56,5 +56,8 @@
   "homepage": "https://github.com/mfiler/launch-check#readme",
   "bugs": {
     "url": "https://github.com/mfiler/launch-check/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
