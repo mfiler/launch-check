@@ -1,0 +1,20 @@
+name: Rule out of date
+description: A law, store rule or citation has changed or is wrong.
+labels: [rules]
+body:
+  - type: input
+    id: check
+    attributes:
+      label: Check id
+  - type: textarea
+    id: change
+    attributes:
+      label: What changed, and from when
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Official source (law, regulator or store policy page)
+    validations:
+      required: true

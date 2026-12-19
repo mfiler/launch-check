@@ -11,11 +11,14 @@ Each finding names the law or store rule it relates to, for the places you choos
 Needs [Node.js](https://nodejs.org) 20 or newer and Google Chrome.
 
 ```bash
-npm install
-npm start
+npx launch-check https://www.example.com                       # scan a website
+npx launch-check --project . --html report.html               # scan the project in this folder
+npx launch-check serve                                         # the web page, at http://127.0.0.1:4173
 ```
 
-Open http://127.0.0.1:4173. The page only listens on your own computer.
+Or work from a copy of this repository: `npm install`, then `npm start` for the page or `node scan.mjs` with the same options. The page only listens on your own computer.
+
+Installed with npx, Launch Check keeps its caches, clients and reports in `~/.launch-check`. A copy of the repository keeps them in its own folder. Set `LAUNCH_CHECK_HOME` to choose another place.
 
 To run it as a website other people sign in to, see [`HOSTING.md`](HOSTING.md).
 
@@ -29,6 +32,38 @@ To run it as a website other people sign in to, see [`HOSTING.md`](HOSTING.md).
 To see a finished report first, open [`examples/example-app-report.html`](examples/example-app-report.html). It is a scan of `test/bad-app`, a made-up app with planted problems.
 
 Clients, settings and history stay on your computer in `data/`. Set `DATA_DIR` to keep them somewhere else. Quick-scan reports go to `web-reports/` (`REPORTS_DIR`), and uploads are unpacked in `uploads/` (`UPLOADS_DIR`) and deleted after each scan. `PORT` changes the port.
+
+## In GitHub, on every change
+
+Add this workflow as `.github/workflows/launch-check.yml`. Each push and pull request is scanned, the fix list appears on the run's summary page, and the full report is attached to the run.
+
+```yaml
+name: Launch Check
+on: [push, pull_request]
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mfiler/launch-check@main
+        with:
+          project: .                      # folder to scan
+          url: https://www.example.com    # optional: the live site as well
+          regions: US,US-CA,UK,EU          # or all
+          fail-on: fail                   # fail, warn or never
+```
+
+## With an AI coding agent
+
+Every report comes with a fix list (`report-fixes.md`) written for an agent: each problem with its files and lines, the fix, the rule, and instructions such as asking the owner instead of inventing a company address. Hand it to the agent.
+
+Agents that support the Model Context Protocol (Claude Code, Cursor, Windsurf and others) can also run the scan themselves. In Claude Code:
+
+```bash
+claude mcp add launch-check -- npx -y launch-check mcp
+```
+
+For other agents, add a server whose command is `npx` with the arguments `-y launch-check mcp`. It offers two tools, `scan_project` and `scan_website`, which return the fix list.
 
 ## What it checks
 
@@ -123,8 +158,8 @@ Many-site mode writes `index.html` (open this first), one report per site, and a
 **Known vulnerabilities.** Project scans compare every installed package version with a local copy of the OSV vulnerability database. Scans never download it. Run this once, then weekly:
 
 ```bash
-node scripts/update-osv.mjs              # npm, Pub (Flutter) and PyPI, saved in .cache/osv/
-node scripts/update-osv.mjs RubyGems     # another ecosystem, named as OSV names it
+npx launch-check update-osv              # npm, Pub (Flutter) and PyPI
+npx launch-check update-osv RubyGems     # another ecosystem, named as OSV names it
 ```
 
 Without it, that check asks you to run the command.
@@ -165,9 +200,13 @@ Reports never use words like "compliant" or "guaranteed". The report writer refu
 | `changes.mjs` | Compares a scan with the previous one |
 | `workspace.mjs`, `server.mjs`, `ui.html` | The local web page, clients and history |
 | `accounts.mjs`, `net-guard.mjs`, `limits.mjs` | Hosted mode only: accounts, the block on scanning private network addresses, rate limits, the scan queue and report deletion |
-| `scan.mjs` | The command line |
+| `scan.mjs`, `cli.mjs` | The command line; `cli.mjs` is the `launch-check` command and also starts the page, the MCP server and the database download |
+| `mcp.mjs` | The MCP server for AI agents |
+| `action.yml` | The GitHub Action |
+| `home.mjs` | Where caches, clients and reports are kept |
+| `scripts/export-rules.mjs` | `npm run rules`: every cited law and store rule in a spreadsheet for legal review |
 
-To add a check, add an entry to the file in `checks/` for its area, with the laws it relates to, and add cases for it in `test/cases/`. To add a country, add it to `JURISDICTIONS` in `engine.mjs` and give the relevant checks a rule for it.
+To add a check, add an entry to the file in `checks/` for its area, with the laws it relates to, and add cases for it in `test/cases/`. To add a country, add it to `JURISDICTIONS` in `engine.mjs` and give the relevant checks a rule for it. [`CONTRIBUTING.md`](CONTRIBUTING.md) has the details and the yearly calendar for keeping rules current, and [`CHANGELOG.md`](CHANGELOG.md) lists rule changes.
 
 ### Tests
 

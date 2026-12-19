@@ -1,14 +1,27 @@
 {
   "name": "launch-check",
   "version": "0.1.0",
-  "description": "Check a website or app project before launch for privacy, security, money-leak, accessibility, consumer-law and app store problems across the US, California, UK and EU. Not legal advice.",
+  "description": "Check a website or app project before launch for privacy, security, money-leak, accessibility, consumer-law and app store problems in the US, UK, EU, Canada, Australia and Brazil. Writes a short report and a fix list for AI coding agents. Not legal advice.",
   "type": "module",
   "main": "engine.mjs",
+  "bin": {
+    "launch-check": "cli.mjs"
+  },
+  "files": [
+    "*.mjs",
+    "checks/",
+    "scripts/update-osv.mjs",
+    "ui.html",
+    "HOSTING.md",
+    "action.yml",
+    "CHANGELOG.md"
+  ],
   "scripts": {
     "start": "node server.mjs",
     "scan": "node scan.mjs",
-    "test": "node test/run.mjs && node test/wording.mjs && node test/history.mjs && node test/domains.mjs && node test/cookie-rules.mjs && node test/cases.mjs && node test/binary.mjs && node test/ids.mjs && node test/workspace.mjs && node test/hosted.mjs",
-    "audit": "node test/check-audit.mjs && node test/proxy.mjs"
+    "test": "node test/run.mjs && node test/wording.mjs && node test/history.mjs && node test/domains.mjs && node test/cookie-rules.mjs && node test/cases.mjs && node test/binary.mjs && node test/ids.mjs && node test/workspace.mjs && node test/hosted.mjs && node test/mcp.mjs",
+    "audit": "node test/check-audit.mjs && node test/proxy.mjs",
+    "rules": "node scripts/export-rules.mjs"
   },
   "keywords": [
     "privacy",
@@ -20,7 +33,11 @@
     "ada",
     "app-store",
     "google-play",
-    "compliance"
+    "security",
+    "mcp",
+    "github-action",
+    "expo",
+    "supabase"
   ],
   "license": "Apache-2.0",
   "engines": {
@@ -31,5 +48,13 @@
     "accessibility-checker-engine": "^4.0.36",
     "axe-core": "^4.14.1",
     "playwright-core": "^1.66.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mfiler/launch-check.git"
+  },
+  "homepage": "https://github.com/mfiler/launch-check#readme",
+  "bugs": {
+    "url": "https://github.com/mfiler/launch-check/issues"
   }
 }

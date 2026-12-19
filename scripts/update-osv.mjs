@@ -5,8 +5,11 @@
 //       node scripts/update-osv.mjs --zip npm=all.zip   use an all.zip you downloaded yourself
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { CACHE_DIR } from '../home.mjs';
 
-const OUT = new URL('../.cache/osv/', import.meta.url);
+const OUT = pathToFileURL(join(CACHE_DIR, 'osv') + '/');
 const args = process.argv.slice(2);
 const zips = Object.fromEntries(args.filter((a, i) => args[i - 1] === '--zip').map((a) => a.split('=')));
 const ecosystems = args.filter((a, i) => a !== '--zip' && args[i - 1] !== '--zip');

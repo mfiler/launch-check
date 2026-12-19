@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { APP_STEPS, DISCLAIMER, JURISDICTIONS, parseRegions, scanCombined, scanProject, scanWebsite, WEBSITE_STEPS } from './engine.mjs';
 import { renderFixList, renderHistory, renderIndex, renderSiteReport } from './report.mjs';
 import { isBad } from './changes.mjs';
+import { HOME } from './home.mjs';
 import { expandFolder, isFolder, openWorkspace, stampOf, targetLabel } from './workspace.mjs';
 import { checkTarget, HOSTED } from './net-guard.mjs';
 import { openAccounts, sameToken, SESSION_DAYS } from './accounts.mjs';
@@ -18,9 +19,9 @@ import { deleteOlderThan, rateLimiter, scanQueue, withTimeout } from './limits.m
 
 const PORT = Number(process.env.PORT ?? 4173);
 const HERE = fileURLToPath(new URL('.', import.meta.url));
-const REPORTS = process.env.REPORTS_DIR ?? join(HERE, 'web-reports');
-const UPLOADS = process.env.UPLOADS_DIR ?? join(HERE, 'uploads');
-const DATA = process.env.DATA_DIR ?? join(HERE, 'data');
+const REPORTS = process.env.REPORTS_DIR ?? join(HOME, 'web-reports');
+const UPLOADS = process.env.UPLOADS_DIR ?? join(HOME, 'uploads');
+const DATA = process.env.DATA_DIR ?? join(HOME, 'data');
 mkdirSync(REPORTS, { recursive: true });
 
 const setting = (name, fallback) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback);

@@ -2,10 +2,10 @@
 // its domain column is too inconsistent. Cached in .cache/ for 30 days; offline, lookups return null.
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { CACHE_DIR } from './home.mjs';
 
 const URL_CSV = 'https://raw.githubusercontent.com/jkwakman/Open-Cookie-Database/master/open-cookie-database.csv';
-const CACHE = join(fileURLToPath(new URL('.', import.meta.url)), '.cache', 'open-cookie-database.csv');
+const CACHE = join(CACHE_DIR, 'open-cookie-database.csv');
 const MAX_AGE_MS = 30 * 24 * 3600 * 1000;
 export const NON_ESSENTIAL = new Set(['Analytics', 'Marketing', 'Personalization']);
 

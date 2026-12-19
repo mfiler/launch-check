@@ -11,6 +11,16 @@ import { hostOf, sameSite } from '../domains.mjs';
 const BANNED = /\b(?:non-)?compl[i]an(?:t|ce)\b|\blegal[l]y\b|\bguarante[e][sd]?\b|\bcertif(?:y|ie[d])\b|\blawsuit-proof\b/gi;
 const clean = (s) => String(s ?? '').replace(BANNED, (w) => `${w[0]}*${w.slice(2)}`);
 const once = (re) => new RegExp(re.source, re.flags.replace('g', ''));
+
+// The fee rules that apply in the regions scanned; with no regions given, California's.
+const feeLaws = (regions) => {
+  const all = !regions.length;
+  return [
+    (all || regions.includes('US-CA')) && 'California has banned prices that leave out mandatory fees (other than tax and shipping) since July 2024.',
+    regions.includes('US') && 'The FTC fee rule (for tickets and short-term lodging) and state laws such as Minnesota\'s and Colorado\'s also require the total price.',
+    regions.includes('AU') && 'Australian Consumer Law requires a single total price, including mandatory fees, wherever a price is shown.',
+  ].filter(Boolean).join(' ');
+};
 // A short quote around the first match, whitespace collapsed, with report-banned words masked.
 const quote = (text, re, pad = 60) => {
   const m = once(re).exec(text ?? '');
@@ -360,7 +370,7 @@ export const checks = [
       { region: 'US', law: 'State junk-fee laws (e.g. Minnesota, Colorado)', cite: 'Minn. Stat. 325D.44, subd. 1a; Colo. HB25-1090' },
       { region: 'AU', law: 'Australian Consumer Law (single total price)', cite: 's. 48' },
     ],
-    run: (ev) => {
+    run: (ev, regions = []) => {
       const text = priceText(ev);
       const FEE = /\b(?:service|processing|convenience|booking|handling|resort|cleaning|platform|admin(?:istrative)?|facility|transaction|venue|checkout)\s+fees?\b/gi;
       const hits = [];
@@ -374,7 +384,7 @@ export const checks = [
       const first = hits[0];
       return {
         status: 'warn',
-        detail: `The page mentions a fee added to the listed price: "${clean(text.slice(Math.max(0, first.index - 60), first.index + first[0].length + 60).replace(/\s+/g, ' ').trim())}". California has banned prices that leave out mandatory fees (other than tax and shipping) since July 2024. The scan reads only page text, so confirm whether the fee is mandatory.`,
+        detail: `The page mentions a fee added to the listed price: "${clean(text.slice(Math.max(0, first.index - 60), first.index + first[0].length + 60).replace(/\s+/g, ' ').trim())}". ${feeLaws(regions)} The scan reads only page text, so confirm whether the fee is mandatory.`,
         fix: `If the ${first[0].toLowerCase()} is mandatory, fold it into every price shown, starting with the first one a visitor sees. If it is optional, label it as optional where it appears.`,
       };
     },
@@ -481,7 +491,8 @@ export const checks = [
     title: 'No consent, marketing or paid-extra box is ticked in advance',
     fix: 'Leave every consent, marketing and paid-extra checkbox unticked until the visitor ticks it.',
     rules: [
-      { region: 'US', law: 'TCPA (written consent must be the consumer\'s own act)', cite: '47 CFR 64.1200(f)(9)' },
+      { region: 'US', law: 'FTC Act (pre-checked boxes as a dark pattern)', cite: '15 U.S.C. 45; FTC staff report "Bringing Dark Patterns to Light" (2022)' },
+      { region: 'US', law: 'TCPA (marketing texts and calls only: consent must be the consumer\'s own act)', cite: '47 CFR 64.1200(f)(9)' },
       { region: 'US-CA', law: 'CCPA/CPRA (consent through dark patterns is not consent)', cite: 'Civ. Code 1798.140(h); CCPA Regs 7004' },
       { region: 'EU', law: 'GDPR and ePrivacy Directive (pre-ticked boxes are not consent)', cite: 'GDPR Art. 4(11), 7; ePrivacy Art. 13; CJEU C-673/17 Planet49' },
       { region: 'EU', law: 'Consumer Rights Directive (pre-selected paid extras)', cite: 'Directive 2011/83/EU, Art. 22' },
@@ -499,9 +510,10 @@ export const checks = [
         paid.length && `${paid.length} paid extra(s) are pre-selected (${list(paid.map((i) => `"${clean(i.label || i.name)}"`), 3)})`,
         implied && `the cookie banner treats continued browsing as consent (${quote(ev.banner.text, /by (?:continuing|using|browsing)/i, 50)})`,
       ].filter(Boolean);
+      const texts = consent.some((i) => /\b(?:text|sms|phone|call)/i.test(fieldText(i)));
       return {
         status: consent.length || paid.length ? 'fail' : 'warn',
-        detail: `${parts.join('; ')}. A box the visitor did not tick, or silence, is not consent under the TCPA, the CCPA or EU and UK law.`,
+        detail: `${parts.join('; ')}. A box the visitor did not tick, or silence, is not consent under EU and UK law or California's CCPA, and the FTC treats pre-checked boxes as a dark pattern${texts ? '. For marketing texts and calls, the TCPA also requires the consumer\'s own act of agreeing' : ''}.`,
         fix: `${consent.length || paid.length ? 'Remove the checked attribute from these checkboxes so they start empty. ' : ''}${implied ? 'Replace "by continuing you accept" with Accept and Reject buttons, and load nothing optional until the visitor clicks Accept.' : ''}`.trim(),
         evidence: [...consent, ...paid].map((i) => `checked: ${i.name || '(no name)'} "${clean(i.label)}"`),
       };

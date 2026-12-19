@@ -1,0 +1,21 @@
+name: Missed problem
+description: A real problem the scan did not catch.
+labels: [missed problem]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What went wrong, or could, and what it cost or could cost.
+    validations:
+      required: true
+  - type: input
+    id: rule
+    attributes:
+      label: Law or store rule, with the section if you know it
+  - type: textarea
+    id: sample
+    attributes:
+      label: How the scan could spot it
+      description: The code, setting or page text that shows the problem. Do not paste secrets or personal data.
+      render: text

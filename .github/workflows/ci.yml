@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+
+  action:
+    # Runs this repository's own action on the planted-problem app, which must report problems.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: scan
+        uses: ./
+        with:
+          project: test/bad-app
+          regions: all
+          fail-on: never
+          vulnerability-database: 'false'
+      - name: The planted problems were found
+        env:
+          FAIL: ${{ steps.scan.outputs.fail }}
+        run: test "$FAIL" -gt 0

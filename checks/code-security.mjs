@@ -3,8 +3,8 @@
 // are 'warn' unless the code itself proves the problem.
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { list } from '../app-checks.mjs';
+import { CACHE_DIR } from '../home.mjs';
 import { callable, selectable } from '../schema.mjs';
 
 // ---------------------------------------------------------------- rules
@@ -256,7 +256,7 @@ const installed = (ev) => cached(ev, 'installed', () => (npmLock(ev).length ? np
 
 // ---------------------------------------------------------------- OSV advisories (offline copy from scripts/update-osv.mjs)
 
-const OSV_DIR = fileURLToPath(new URL('../.cache/osv/', import.meta.url));
+const OSV_DIR = join(CACHE_DIR, 'osv');
 const osvMemo = new Map();
 function osvData(dir, ecosystem) {
   const file = join(dir, `${ecosystem}.json`);
@@ -2023,8 +2023,9 @@ export const checks = [
           const fixedIn = a.fixed.filter((v) => cmpVersion(v, p.version) > 0).sort(cmpVersion)[0];
           found.push({
             name: p.name,
-            fail: serious && !p.dev,
-            text: `${p.name}@${p.version}${eco === 'npm' ? '' : ` (${eco})`}${p.dev ? ', development only' : ''}: ${a.severity === 'MALICIOUS' ? 'malware' : (a.severity ?? 'unrated').toLowerCase()}, ${a.summary || a.id} (${[a.id, ...a.aliases].join(', ')})${fixedIn ? `; fixed in ${fixedIn}` : '; no fixed version yet'}`,
+            serious,
+            fail: serious && !p.dev && !p.buildOnly,
+            text: `${p.name}@${p.version}${eco === 'npm' ? '' : ` (${eco})`}${p.dev ? ', development only' : p.buildOnly ? ', build tools only' : ''}: ${a.severity === 'MALICIOUS' ? 'malware' : (a.severity ?? 'unrated').toLowerCase()}, ${a.summary || a.id} (${[a.id, ...a.aliases].join(', ')})${fixedIn ? `; fixed in ${fixedIn}` : '; no fixed version yet'}`,
           });
         }
       }
@@ -2040,7 +2041,7 @@ export const checks = [
       const names = [...new Set(found.map((x) => x.name))];
       return {
         status: found.some((x) => x.fail) ? 'fail' : 'warn',
-        detail: `${found.length} published advisor${found.length === 1 ? 'y applies' : 'ies apply'} to ${names.length} installed package(s)${found.some((x) => x.fail) ? ', including high or critical ones in code that ships' : ''}.${note}`,
+        detail: `${found.length} published advisor${found.length === 1 ? 'y applies' : 'ies apply'} to ${names.length} installed package(s)${found.some((x) => x.fail) ? ', including high or critical ones in packages the app or server can load when it runs' : found.some((x) => x.serious) ? '. The high or critical ones are only in development or build tools, such as the Expo command line, which do not ship to users but do run on developer and build machines' : ''}.${note}`,
         fix: `Update ${list(names, 4)} to the "fixed in" version shown, reinstall, and rescan. Where no fix exists, replace the package.`,
         evidence: found.slice(0, 20).map((x) => x.text).concat(found.length > 20 ? [`and ${found.length - 20} more`] : []),
       };

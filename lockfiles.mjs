@@ -1,6 +1,6 @@
 // Reads installed package versions from lockfiles: npm, yarn (v1 and berry), pnpm, Flutter (pubspec.lock),
 // CocoaPods (Podfile.lock), Bundler (Gemfile.lock) and Python (requirements.txt, poetry.lock).
-// Every entry has the same shape: { name, version, license, dev, ecosystem }. Ecosystem names follow OSV.
+// Every entry has the same shape: { name, version, license, dev, ecosystem }, plus buildOnly for npm lockfiles. Ecosystem names follow OSV.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -39,12 +39,46 @@ function markDev(entries, prodRoots, edges) {
   for (const [k, e] of entries) e.dev = !prod.has(k);
 }
 
+// Packages that run only while building or developing. Code reached only through them never ships to users.
+const BUILD_TOOLS = new Set(['@expo/cli', '@expo/metro-config', '@expo/prebuild-config', '@expo/config-plugins', 'expo-module-scripts', 'metro',
+  '@react-native/dev-middleware', '@react-native/community-cli-plugin', '@react-native-community/cli', '@react-native/metro-config',
+  '@react-native/babel-preset', 'babel-preset-expo', '@babel/core', 'eslint', 'typescript', 'jest', 'webpack', 'vite', 'prettier']);
+
+// npm resolves a dependency from the nearest node_modules folder upwards.
+function npmResolve(packages, from, name) {
+  for (let dir = from; ; ) {
+    const key = `${dir ? `${dir}/` : ''}node_modules/${name}`;
+    if (packages[key]) return key;
+    if (!dir) return null;
+    const cut = dir.lastIndexOf('/node_modules/');
+    dir = cut < 0 ? '' : dir.slice(0, cut);
+  }
+}
+
+// Keys reachable from the project's own production dependencies, walking through build tools or not.
+function npmReachable(packages, throughTools) {
+  const root = packages[''] ?? {};
+  const seen = new Set();
+  const queue = Object.keys({ ...root.dependencies, ...root.optionalDependencies, ...root.peerDependencies }).map((d) => npmResolve(packages, '', d));
+  while (queue.length) {
+    const k = queue.pop();
+    if (!k || seen.has(k)) continue;
+    const v = packages[k];
+    if (!throughTools && BUILD_TOOLS.has(v.name ?? k.replace(/^.*node_modules\//, ''))) continue;
+    seen.add(k);
+    for (const d of Object.keys({ ...v.dependencies, ...v.optionalDependencies, ...v.peerDependencies })) queue.push(npmResolve(packages, k, d));
+  }
+  return seen;
+}
+
 function npmLock(text) {
   const j = JSON.parse(text);
   if (j.packages) {
+    const shipped = npmReachable(j.packages, false);
+    const reached = npmReachable(j.packages, true);
     return Object.entries(j.packages).filter(([k]) => k.includes('node_modules/')).map(([k, v]) => ({
       name: v.name ?? k.replace(/^.*node_modules\//, ''), version: v.version ?? '', license: typeof v.license === 'string' ? v.license : '',
-      dev: !!v.dev, ecosystem: 'npm', installScript: !!v.hasInstallScript, deprecated: v.deprecated ?? null,
+      dev: !!v.dev, buildOnly: !v.dev && reached.has(k) && !shipped.has(k), ecosystem: 'npm', installScript: !!v.hasInstallScript, deprecated: v.deprecated ?? null,
     }));
   }
   // lockfileVersion 1: nested "dependencies", no licences.

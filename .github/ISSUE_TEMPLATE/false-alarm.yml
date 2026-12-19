@@ -1,0 +1,23 @@
+name: False alarm
+description: A check flagged something that is fine.
+labels: [false alarm]
+body:
+  - type: input
+    id: check
+    attributes:
+      label: Check id
+      description: Shown next to each item in the fix list, such as `code-known-vulns`.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What the scan said, and why it is fine
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Smallest code or page text that shows it
+      description: Do not paste secrets, personal data or a client's private code.
+      render: text
