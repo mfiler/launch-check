@@ -1,6 +1,7 @@
 {
   "name": "@mfiler/launch-check",
-  "version": "0.1.1",
+  "version": "0.1.2",
+  "mcpName": "io.github.mfiler/launch-check",
   "description": "Check a website or app project before launch for privacy, security, money-leak, accessibility, consumer-law and app store problems in the US, UK, EU, Canada, Australia and Brazil. Writes a short report and a fix list for AI coding agents. Not legal advice.",
   "type": "module",
   "main": "engine.mjs",
