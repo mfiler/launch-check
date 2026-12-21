@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: mfiler/launch-check@v0.1.0
+      - uses: mfiler/launch-check@v0.1.3
         with:
           project: .                      # folder to scan
           url: https://www.example.com    # optional: the live site as well

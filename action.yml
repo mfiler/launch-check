@@ -1,5 +1,5 @@
 name: Launch Check
-description: Scan your app or website code, and optionally its live site, for privacy, security, money-leak, accessibility, consumer-law and app store problems. Not legal advice.
+description: Scan your code and live site for privacy, security, money-leak, accessibility and app store problems. Not legal advice.
 author: mfiler
 branding:
   icon: shield

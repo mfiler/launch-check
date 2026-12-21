@@ -2,6 +2,10 @@
 
 Rule changes are listed with the law or store rule they follow, so reviewers can see what changed and why.
 
+## 0.1.3 (21 December 2026)
+
+- Shorter GitHub Action description, so the Action can be listed in the GitHub Marketplace. The README workflow example now uses `@v0.1.3`. No change to the checks.
+
 ## 0.1.2 (21 December 2026)
 
 - Listed in the official MCP Registry as `io.github.mfiler/launch-check`. No change to the checks.
