@@ -73,6 +73,10 @@ claude mcp add launch-check -- npx -y @mfiler/launch-check mcp
 
 For other agents, add a server whose command is `npx` with the arguments `-y @mfiler/launch-check mcp`. It offers two tools, `scan_project` and `scan_website`, which return the fix list.
 
+The server is in the [official MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.mfiler/launch-check`, and on Glama, where you can browse its tools, see its quality score and try it in the browser before installing:
+
+[![mfiler/launch-check MCP server](https://glama.ai/mcp/servers/mfiler/launch-check/badges/score.svg)](https://glama.ai/mcp/servers/mfiler/launch-check)
+
 ## What it checks
 
 ### Websites (148 checks)
