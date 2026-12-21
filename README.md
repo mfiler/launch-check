@@ -6,6 +6,8 @@
 
 **Try it in 30 seconds:** `npx @mfiler/launch-check https://yoursite.com`
 
+![The top of a Launch Check report for a test app: 8 problems to fix, 6 to review, and App Store and Google Play readiness](docs/report.png)
+
 Point it at a website or an app's source code before you launch. It checks for the privacy, security, money-leak, accessibility, consumer-law and app store problems that most often lead to lawsuits, regulator fines, surprise bills or store rejections, and writes one plain-language report. It is built for people who make sites and apps with AI tools and have no legal or security team.
 
 Each finding names the law or store rule it relates to, for the places you choose: the United States, California, the United Kingdom, the European Union, Canada, Quebec, Australia and Brazil. App scans always add Apple App Store and Google Play rules.
