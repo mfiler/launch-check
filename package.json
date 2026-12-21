@@ -1,6 +1,6 @@
 {
   "name": "@mfiler/launch-check",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Check a website or app project before launch for privacy, security, money-leak, accessibility, consumer-law and app store problems in the US, UK, EU, Canada, Australia and Brazil. Writes a short report and a fix list for AI coding agents. Not legal advice.",
   "type": "module",
   "main": "engine.mjs",
@@ -37,7 +37,17 @@
     "mcp",
     "github-action",
     "expo",
-    "supabase"
+    "supabase",
+    "compliance",
+    "pre-launch",
+    "vibe-coding",
+    "cursor",
+    "claude-code",
+    "lovable",
+    "stripe",
+    "rate-limit",
+    "app-review",
+    "lawsuit"
   ],
   "license": "Apache-2.0",
   "engines": {

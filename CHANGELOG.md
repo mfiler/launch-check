@@ -2,6 +2,10 @@
 
 Rule changes are listed with the law or store rule they follow, so reviewers can see what changed and why.
 
+## 0.1.1 (21 December 2026)
+
+- README badges and a one-line way to try it. More npm search keywords. No change to the checks.
+
 ## 0.1.0 (19 December 2026)
 
 First release.
