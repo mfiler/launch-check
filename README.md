@@ -113,7 +113,7 @@ Downloading a tracker's code does not count as tracking. Only requests that send
 
 **The requests it makes.** Besides the four visits and the linked pages, the scan sends one plain GET to each of about 17 well-known paths that are often left exposed by mistake (such as `/.env`, `/.git/HEAD`, `/backup.zip`, `/swagger.json`) and to the source maps of a few of the site's own scripts. It first requests a page that cannot exist, so a site that answers every address with a normal page is not reported as exposed. It never sends forms, tries passwords, or load-tests a server. Any `KEY=value` lines it reads are masked before they reach the report.
 
-### App and web source projects (245 checks)
+### App and web source projects (251 checks)
 
 Works with Expo, React Native, Flutter, native iOS and native Android, and with web projects (Next.js, Vue, Svelte, Astro, plain Node, Python, Ruby, PHP, Go), including Supabase and Firebase setups, Terraform, Dockerfiles and email templates. It reads files and never runs the project's code. Test and fixture folders are left out, except from the search for secrets.
 
@@ -135,6 +135,7 @@ Works with Expo, React Native, Flutter, native iOS and native Android, and with 
   - whether the policy names every outside service the code sends data to
   - a draft of the store privacy labels
   - children and teen users
+  - database dumps and user exports committed to the repository (counts real-looking email addresses and phone numbers, never prints them)
 - **Security:**
   - secret keys committed to the repository, sent to the browser or built into the app
   - Supabase row level security, policies, views and storage buckets; Firebase rules and App Check
@@ -142,6 +143,7 @@ Works with Expo, React Native, Flutter, native iOS and native Android, and with 
   - sign-in: password hashing, rate limits, reset links, token storage and expiry, two-factor
   - injection: SQL, HTML, `eval`, shell commands, file paths, XML, redirects
   - CI workflows, GitHub Actions and dependency hygiene
+- **Malicious code:** hidden and invisible characters (Trojan Source, GlassWorm), code that decodes or downloads code and runs it, code that gathers the environment, SSH keys, cloud logins or wallet files and sends them away, poisoned AI agent instruction files, hooks and editor tasks (`.cursorrules`, `CLAUDE.md`, `AGENTS.md`, `.vscode/tasks.json`), and hard-coded master passwords or secret sign-in bypasses.
 - **Money leaks:** paid API and AI routes with no sign-in, rate limit, answer-length cap or spend limit; SMS pumping; upload size; image-optimizer abuse; looping triggers.
 - **Legal:** marketing email and text rules (CAN-SPAM, TCPA, PECR), subscriptions and cancellation, sign-up terms, AI disclosure and labelling, children's apps, copyright and takedown, open-source licences, health, biometric and other sensitive data, breach plans, data agreements, and transfers outside the EU and UK.
 - **More store rules:** Billing Library and 16 KB page support, Xcode and SDK versions, reviewer sign-in, restore purchases, paywall wording, web wrappers, placeholder content, age ratings, and links to web checkout.

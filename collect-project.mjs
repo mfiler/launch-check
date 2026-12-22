@@ -9,7 +9,9 @@ import { netFetch } from './net-guard.mjs';
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'Pods', 'build', 'dist', 'web-build', '.expo', '.next', '.nuxt', '.svelte-kit', '.output', '.vercel', '.gradle', 'DerivedData', '.turbo', 'coverage', 'vendor', '__pycache__', '.venv', 'venv', '.terraform']);
 // Web frameworks, server languages, infrastructure and email templates as well as mobile code.
-const TEXT_EXT = /\.(js|jsx|ts|tsx|mjs|cjs|vue|svelte|astro|py|rb|php|go|rs|cs|json|swift|m|mm|h|kt|kts|java|dart|gradle|xml|plist|xcprivacy|entitlements|pbxproj|lock|sql|prisma|rules|html|hbs|handlebars|mjml|liquid|ejs|njk|md|mdx|yml|yaml|toml|tf|env|properties|txt|p8|pem|key|css)$|(^|\/)(\.env[^/]*|Dockerfile[^/]*|Podfile\.lock)$/i;
+const TEXT_EXT = /\.(js|jsx|ts|tsx|mjs|cjs|vue|svelte|astro|py|rb|php|go|rs|cs|json|swift|m|mm|h|kt|kts|java|dart|gradle|xml|plist|xcprivacy|entitlements|pbxproj|lock|sql|prisma|rules|html|hbs|handlebars|mjml|liquid|ejs|njk|md|mdx|mdc|yml|yaml|toml|tf|env|properties|txt|csv|tsv|p8|pem|key|css)$|(^|\/)(\.env[^/]*|Dockerfile[^/]*|Podfile\.lock|\.cursorrules|\.windsurfrules|\.clinerules)$/i;
+// Database dumps and user exports, found by name whatever their size or format.
+const DATA_EXT = /\.(sqlite3?|db|dump|bak|sql|csv|tsv|xlsx)$/i;
 // Test fixtures and stories hold sample data, not the shipped app. Secrets are still searched there.
 const TEST_PATH = /(^|\/)(test|tests|__tests__|__mocks__|spec|fixtures?|e2e|cypress|stories)\/|\.(test|spec|stories)\.[a-z]+$/i;
 const SOURCE_EXT = /\.(js|jsx|ts|tsx|mjs|cjs|vue|svelte|astro|py|rb|php|go|swift|m|mm|kt|java|dart|html|hbs|handlebars|mjml|liquid|ejs|njk)$/i;
@@ -118,7 +120,7 @@ const SECRET_PATTERNS = [
   ['Google service account', /"type":\s*"service_account"/],
 ];
 
-function walk(root) {
+function walk(root, dataFiles = []) {
   const out = [];
   const visit = (dir) => {
     for (const name of readdirSync(dir)) {
@@ -128,7 +130,11 @@ function walk(root) {
       if (!st) continue;
       // Claude Code and git keep whole copies of the project in worktree folders.
       if (st.isDirectory()) { if (!(name === 'worktrees' && /(^|[\\/])\.(claude|git)$/.test(dir))) visit(full); }
-      else if (st.size < 1_000_000 && TEXT_EXT.test(name)) out.push(relative(root, full).split(sep).join('/'));
+      else {
+        const path = relative(root, full).split(sep).join('/');
+        if (st.size < 1_000_000 && TEXT_EXT.test(name)) out.push(path);
+        if (DATA_EXT.test(name)) dataFiles.push({ file: path, size: st.size });
+      }
     }
   };
   visit(root);
@@ -191,8 +197,11 @@ async function fetchText(url) {
 
 export async function collectProject(root) {
   if (!existsSync(root) || !statSync(root).isDirectory()) throw new Error(`Not a folder: ${root}`);
-  const files = walk(root);
+  const allDataFiles = [];
+  const files = walk(root, allDataFiles);
   const tracked = gitTrackedFiles(root);
+  const trackedSet = tracked && new Set(tracked);
+  const dataFiles = trackedSet ? allDataFiles.filter((d) => trackedSet.has(d.file)) : allDataFiles;
   const cache = new Map();
   const read = (p) => { if (!cache.has(p)) cache.set(p, (() => { try { return readFileSync(join(root, p), 'utf8'); } catch { return ''; } })()); return cache.get(p); };
   const appFiles = files.filter((p) => !TEST_PATH.test(p));
@@ -310,7 +319,7 @@ export async function collectProject(root) {
     privacyManifest: !!expo?.ios?.privacyManifests || appFiles.some((p) => p.endsWith('PrivacyInfo.xcprivacy')),
     encryptionDeclared: expo?.ios?.config?.usesNonExemptEncryption !== undefined || expo?.ios?.infoPlist?.ITSAppUsesNonExemptEncryption !== undefined
       || appFiles.some((p) => p.endsWith('Info.plist') && /ITSAppUsesNonExemptEncryption/.test(read(p))),
-    android, secrets, trackedEnvFiles, providers, privacyUrls, privacyPolicy, vendorPrivacyUrls, legalDocs, crons,
+    android, secrets, trackedEnvFiles, dataFiles, providers, privacyUrls, privacyPolicy, vendorPrivacyUrls, legalDocs, crons,
     schema,
     supabase: appFiles.some((p) => p.startsWith('supabase/migrations/')) ? [...schema.tables.values()].filter((t) => t.schema === 'public').map((t) => ({ table: t.name, rls: t.rls, file: t.file })) : null,
     firebaseRules: rulesFiles.map((p) => ({ file: p, open: /allow\s+read\s*,\s*write\s*:\s*if\s+true|allow\s+(read|write)\s*:\s*if\s+true|"\.(read|write)"\s*:\s*true/.test(read(p)) })),
