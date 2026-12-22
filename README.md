@@ -85,7 +85,7 @@ Scans made through the MCP server are saved in `~/.prooflight/mcp-scans` (or `mc
 
 The server is in the [official MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.mfiler/prooflight`, and on Glama, where you can browse its tools, see its quality score and try it in the browser before installing:
 
-[![Prooflight MCP server](https://glama.ai/mcp/servers/mfiler/launch-check/badges/score.svg)](https://glama.ai/mcp/servers/mfiler/launch-check)
+[![Prooflight MCP server](https://glama.ai/mcp/servers/mfiler/prooflight/badges/score.svg)](https://glama.ai/mcp/servers/mfiler/prooflight)
 
 ## What it checks
 
