@@ -2,6 +2,12 @@
 
 Rule changes are listed with the law or store rule they follow, so reviewers can see what changed and why.
 
+## 0.1.4 (21 December 2026)
+
+- MCP server: three new tools. `list_rules` lists the checks and the rules they cite, `get_report` returns a saved scan (fix list, summary or HTML), and `compare_scans` says what changed since the last scan. MCP scans are now saved under a scan id.
+- MCP tool descriptions now say when to use each tool, what each region adds, and what happens on errors, and every tool carries read-only and side-effect annotations.
+- No change to the checks.
+
 ## 0.1.3 (21 December 2026)
 
 - Shorter GitHub Action description, so the Action can be listed in the GitHub Marketplace. The README workflow example now uses `@v0.1.3`. No change to the checks.

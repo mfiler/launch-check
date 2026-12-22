@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: mfiler/launch-check@v0.1.3
+      - uses: mfiler/launch-check@v0.1.4
         with:
           project: .                      # folder to scan
           url: https://www.example.com    # optional: the live site as well
@@ -71,7 +71,15 @@ Agents that support the Model Context Protocol (Claude Code, Cursor, Windsurf an
 claude mcp add launch-check -- npx -y @mfiler/launch-check mcp
 ```
 
-For other agents, add a server whose command is `npx` with the arguments `-y @mfiler/launch-check mcp`. It offers two tools, `scan_project` and `scan_website`, which return the fix list.
+For other agents, add a server whose command is `npx` with the arguments `-y @mfiler/launch-check mcp`. It offers five tools:
+
+- `scan_project` scans a project folder or built app, and optionally its live site, and returns the fix list.
+- `scan_website` scans a live site when you only have its address.
+- `list_rules` lists the checks and the law or store rule each one cites, filtered by region, area or text.
+- `get_report` returns a saved scan again, as the fix list, a summary or an HTML report for a person.
+- `compare_scans` says what got better or worse since the last scan of the same site or project.
+
+Scans made through the MCP server are saved in `~/.launch-check/mcp-scans` (or `mcp-scans/` in a copy of the repository).
 
 The server is in the [official MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.mfiler/launch-check`, and on Glama, where you can browse its tools, see its quality score and try it in the browser before installing:
 
