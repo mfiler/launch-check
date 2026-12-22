@@ -6,7 +6,7 @@
 // Weekly re-scans: node scan.mjs --sites sites.txt --history history
 //   writes history/<date_time>/ and lists what changed since the newest earlier folder.
 // From another region: --proxy http://user:pass@host:port, or --from UK|EU|CA to use the proxy in
-//   LAUNCH_CHECK_PROXY_UK, _EU or _CA. Only the browser visits go through the proxy.
+//   PROOFLIGHT_PROXY_UK, _EU or _CA. Only the browser visits go through the proxy.
 // Client report options: --html report.html (one site; also writes report-fixes.md for an AI agent, or name it with --fixes), --agency "Agency name", --logo logo.png
 //   sites.txt has one URL per line. Blank lines and lines starting with # are skipped.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

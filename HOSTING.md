@@ -1,6 +1,6 @@
-# Running Launch Check as a website
+# Running Prooflight as a website
 
-By default Launch Check runs only on your own computer, and nobody else can reach it. Hosted mode turns it into a website that other people can use. Each person signs up with an email and a password and sees only their own clients and reports.
+By default Prooflight runs only on your own computer, and nobody else can reach it. Hosted mode turns it into a website that other people can use. Each person signs up with an email and a password and sees only their own clients and reports.
 
 Nothing here deploys anything or signs you up for a service. You choose a host and run these steps yourself.
 
@@ -21,11 +21,11 @@ Set `HOSTED=1` to turn it on. With it on:
 The `Dockerfile` builds an image with Node.js and Google Chrome inside it. Chrome is the browser the scanner uses to open websites. You need [Docker](https://www.docker.com/) installed.
 
 ```bash
-docker build -t launch-check .
-docker run -p 8080:8080 -v launch-check-data:/data launch-check
+docker build -t prooflight .
+docker run -p 8080:8080 -v prooflight-data:/data prooflight
 ```
 
-Then open http://localhost:8080. The `-v launch-check-data:/data` part keeps accounts and reports when the container restarts.
+Then open http://localhost:8080. The `-v prooflight-data:/data` part keeps accounts and reports when the container restarts.
 
 Google Chrome for Linux exists only for Intel and AMD processors (x86-64). The image is built for that kind of processor. Most rented Linux servers use one. On an Apple Silicon Mac, Docker has to imitate that processor, which is slow and may not run Chrome at all.
 

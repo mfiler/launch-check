@@ -1,4 +1,4 @@
-# Contributing to Launch Check
+# Contributing to Prooflight
 
 Thanks for helping. The most useful contributions are small: one false alarm fixed, one missing check added, one citation corrected.
 

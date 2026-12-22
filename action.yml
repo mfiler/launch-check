@@ -1,4 +1,4 @@
-name: Launch Check
+name: Prooflight
 description: Scan your code and live site for privacy, security, money-leak, accessibility and app store problems. Not legal advice.
 author: mfiler
 branding:
@@ -40,7 +40,7 @@ runs:
       with:
         node-version: 22
 
-    - name: Install Launch Check
+    - name: Install Prooflight
       shell: bash
       run: npm ci --omit=dev --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH"
 
@@ -51,27 +51,27 @@ runs:
 
     - uses: actions/cache@v4
       with:
-        path: ${{ runner.temp }}/launch-check-home/.cache
-        key: launch-check-cache-${{ steps.week.outputs.week }}
+        path: ${{ runner.temp }}/prooflight-home/.cache
+        key: prooflight-cache-${{ steps.week.outputs.week }}
 
     - name: Download the vulnerability database
       if: inputs.vulnerability-database == 'true' && inputs.project != ''
       shell: bash
       env:
-        LAUNCH_CHECK_HOME: ${{ runner.temp }}/launch-check-home
+        PROOFLIGHT_HOME: ${{ runner.temp }}/prooflight-home
       run: |
-        if [ ! -f "$LAUNCH_CHECK_HOME/.cache/osv/npm.json" ]; then node "$GITHUB_ACTION_PATH/cli.mjs" update-osv; fi
+        if [ ! -f "$PROOFLIGHT_HOME/.cache/osv/npm.json" ]; then node "$GITHUB_ACTION_PATH/cli.mjs" update-osv; fi
 
     - name: Scan
       id: scan
       shell: bash
       env:
-        LAUNCH_CHECK_HOME: ${{ runner.temp }}/launch-check-home
+        PROOFLIGHT_HOME: ${{ runner.temp }}/prooflight-home
         LC_PROJECT: ${{ inputs.project }}
         LC_URL: ${{ inputs.url }}
         LC_REGIONS: ${{ inputs.regions }}
         LC_FAIL_ON: ${{ inputs.fail-on }}
-        OUT: ${{ runner.temp }}/launch-check-report
+        OUT: ${{ runner.temp }}/prooflight-report
       run: |
         mkdir -p "$OUT"
         args=(--regions "$LC_REGIONS" --json "$OUT/report.json" --html "$OUT/report.html")
@@ -81,14 +81,14 @@ runs:
         node "$GITHUB_ACTION_PATH/cli.mjs" "${args[@]}" > "$OUT/output.txt" 2>&1
         code=$?
         set -e
-        if [ ! -f "$OUT/report.json" ]; then cat "$OUT/output.txt"; echo "::error::Launch Check did not finish (exit $code)."; exit 1; fi
+        if [ ! -f "$OUT/report.json" ]; then cat "$OUT/output.txt"; echo "::error::Prooflight did not finish (exit $code)."; exit 1; fi
         fail=$(node -e 'console.log(require(process.argv[1]).counts.fail)' "$OUT/report.json")
         warn=$(node -e 'console.log(require(process.argv[1]).counts.warn)' "$OUT/report.json")
         { echo "fail=$fail"; echo "warn=$warn"; echo "dir=$OUT"; } >> "$GITHUB_OUTPUT"
         {
-          echo "## Launch Check: $fail to fix, $warn to review"
+          echo "## Prooflight: $fail to fix, $warn to review"
           echo
-          echo "The full report and the fix list for an AI coding agent are in the **launch-check-report** artifact."
+          echo "The full report and the fix list for an AI coding agent are in the **prooflight-report** artifact."
           echo
           head -c 60000 "$OUT/report-fixes.md"
         } >> "$GITHUB_STEP_SUMMARY"
@@ -96,8 +96,8 @@ runs:
     - uses: actions/upload-artifact@v4
       if: always()
       with:
-        name: launch-check-report
-        path: ${{ runner.temp }}/launch-check-report
+        name: prooflight-report
+        path: ${{ runner.temp }}/prooflight-report
         if-no-files-found: ignore
 
     - name: Decide the result
@@ -107,6 +107,6 @@ runs:
         FAIL: ${{ steps.scan.outputs.fail }}
         WARN: ${{ steps.scan.outputs.warn }}
       run: |
-        if [ "$LC_FAIL_ON" != "never" ] && [ "${FAIL:-0}" -gt 0 ]; then echo "::error::Launch Check found $FAIL problem(s) to fix. See the job summary."; exit 1; fi
-        if [ "$LC_FAIL_ON" = "warn" ] && [ "${WARN:-0}" -gt 0 ]; then echo "::error::Launch Check found $WARN item(s) to review. See the job summary."; exit 1; fi
-        echo "Launch Check: $FAIL to fix, $WARN to review."
+        if [ "$LC_FAIL_ON" != "never" ] && [ "${FAIL:-0}" -gt 0 ]; then echo "::error::Prooflight found $FAIL problem(s) to fix. See the job summary."; exit 1; fi
+        if [ "$LC_FAIL_ON" = "warn" ] && [ "${WARN:-0}" -gt 0 ]; then echo "::error::Prooflight found $WARN item(s) to review. See the job summary."; exit 1; fi
+        echo "Prooflight: $FAIL to fix, $WARN to review."

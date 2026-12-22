@@ -1,4 +1,4 @@
-# Launch Check, hosted mode. See HOSTING.md.
+# Prooflight, hosted mode. See HOSTING.md.
 # Google Chrome for Linux is published for x86-64 only, so the image is built for linux/amd64.
 FROM --platform=linux/amd64 node:22-bookworm-slim
 

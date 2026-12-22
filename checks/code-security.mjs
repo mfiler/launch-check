@@ -2012,7 +2012,7 @@ export const checks = [
       const loaded = Object.fromEntries(ecos.map((e) => [e, osvData(dir, e)]).filter(([, d]) => d));
       const missing = ecos.filter((e) => !loaded[e]);
       const update = `node scripts/update-osv.mjs ${missing.join(' ')}`.trim();
-      if (!Object.keys(loaded).length) return { status: 'manual', detail: `The scan has no local copy of the OSV vulnerability database for ${list(ecos)}, so it could not look up the ${lock.length} installed package versions. Scans never download it themselves.`, fix: `Run "${update}" in the Launch Check folder (it downloads the database once), then rescan. Or run "npm audit" or OSV-Scanner in the project.` };
+      if (!Object.keys(loaded).length) return { status: 'manual', detail: `The scan has no local copy of the OSV vulnerability database for ${list(ecos)}, so it could not look up the ${lock.length} installed package versions. Scans never download it themselves.`, fix: `Run "${update}" in the Prooflight folder (it downloads the database once), then rescan. Or run "npm audit" or OSV-Scanner in the project.` };
       const found = [];
       for (const p of lock) {
         const eco = p.ecosystem ?? 'npm';

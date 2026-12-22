@@ -28,7 +28,7 @@ for (const [net, bits] of [
 // computer can stand in for a public site. Never set it on a real server.
 const ALLOWED = new Set((process.env.UNSAFE_ALLOW_ADDRESSES ?? '').split(',').filter(Boolean));
 
-export const REFUSED = 'Launch Check does not scan private or internal network addresses. Enter the public address of the site.';
+export const REFUSED = 'Prooflight does not scan private or internal network addresses. Enter the public address of the site.';
 const refusedError = (host) => Object.assign(new Error(`${REFUSED} (${host})`), { status: 400, refused: true });
 
 const isBlocked = (ip, port) => !ALLOWED.has(`${ip}:${port}`) && blocked.check(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4');
@@ -105,7 +105,7 @@ export const netFetch = HOSTED ? guardedFetch : fetch;
 const HOP = ['connection', 'proxy-connection', 'proxy-authorization', 'keep-alive', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
 
 // A forward proxy for one scan's Chrome. Refused plain-http requests get a 403 marked with
-// x-launch-check-refused; refused https tunnels fail. `refused` lists every host it turned away.
+// x-prooflight-refused; refused https tunnels fail. `refused` lists every host it turned away.
 export async function startProxy() {
   const refused = [];
   const server = createServer(async (req, res) => {
@@ -121,13 +121,13 @@ export async function startProxy() {
         up.pipe(res);
       });
       upstream.on('error', (e) => {
-        if (e.refused) { refused.push(url.hostname); res.writeHead(403, { 'x-launch-check-refused': '1', 'content-type': 'text/plain' }).end(REFUSED); }
+        if (e.refused) { refused.push(url.hostname); res.writeHead(403, { 'x-prooflight-refused': '1', 'content-type': 'text/plain' }).end(REFUSED); }
         else res.destroy();
       });
       req.pipe(upstream);
     } catch (e) {
       if (e.refused) refused.push(url.hostname);
-      res.writeHead(403, { 'x-launch-check-refused': '1', 'content-type': 'text/plain' }).end(REFUSED);
+      res.writeHead(403, { 'x-prooflight-refused': '1', 'content-type': 'text/plain' }).end(REFUSED);
     }
   });
   server.on('connect', async (req, client) => {

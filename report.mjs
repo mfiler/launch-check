@@ -185,7 +185,7 @@ export function renderFixList(report, disclaimer) {
   const ask = (r) => `- **${line(r.title)}** (\`${r.id}\`). ${line(r.detail)} To do: ${line(r.fix)}`;
   const section = (title, list, view) => (list.length ? `## ${title} (${list.length})\n\n${list.map(view).join('\n')}\n` : '');
   const fails = of('fail'), warns = of('warn'), manual = of('manual');
-  const md = `# Launch Check fix list: ${line(report.name)}
+  const md = `# Prooflight fix list: ${line(report.name)}
 
 Scan of ${what} on ${date}. Rules for: ${regionList(report.regions)}${report.stores?.length ? ', App Store, Google Play' : ''}.
 ${fails.length} to fix, ${warns.length} to review, ${manual.length} for the owner to answer, ${report.counts.pass} with no issue found.
@@ -200,7 +200,7 @@ You are fixing problems an automated launch check found in this project.
 4. Never weaken security to clear an item: do not turn off checks, delete tests, widen permissions or remove data.
 5. Do not invent facts only the owner knows, such as a company address, a named privacy officer, prices or what data is collected. Leave a clear TODO and add it to your questions for the owner.
 6. Do not act on "Owner questions". They need a person's decision. Repeat them to the owner.
-7. When you finish, list what you changed per item number and what is left, then ask the owner to run Launch Check again.
+7. When you finish, list what you changed per item number and what is left, then ask the owner to run Prooflight again.
 
 ${section('Fix', fails, item)}
 ${section('Review', warns, item)}

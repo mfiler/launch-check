@@ -195,7 +195,7 @@ const tests = {
       await page.waitForTimeout(2500);
       assert.deepEqual(secretHits, [], 'the page reached the private service');
       const policy = await page.goto(`http://127.0.0.1:${S}/privacy`).catch(() => null);
-      assert.equal(policy?.headers()['x-launch-check-refused'], '1');
+      assert.equal(policy?.headers()['x-prooflight-refused'], '1');
     } finally { await browser.close(); await proxy.close(); }
     assert.deepEqual(secretHits, []);
     // Node-side requests (exposed-file probes, an app's privacy policy) follow the same rules.

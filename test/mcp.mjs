@@ -1,4 +1,4 @@
-// Talks to "launch-check mcp" the way an AI agent's MCP client does, and checks the answers.
+// Talks to "prooflight mcp" the way an AI agent's MCP client does, and checks the answers.
 import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 // Saved scans go to a throwaway folder; the shared caches stay where they are.
-const home = mkdtempSync(join(tmpdir(), 'launch-check-mcp-'));
+const home = mkdtempSync(join(tmpdir(), 'prooflight-mcp-'));
 if (existsSync(join(root, '.cache'))) cpSync(join(root, '.cache'), join(home, '.cache'), { recursive: true });
-const server = spawn(process.execPath, ['cli.mjs', 'mcp'], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, LAUNCH_CHECK_HOME: home } });
+const server = spawn(process.execPath, ['cli.mjs', 'mcp'], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, PROOFLIGHT_HOME: home } });
 const waiting = new Map();
 let buffer = '';
 server.stdout.on('data', (d) => {
@@ -31,7 +31,7 @@ let failed = 0;
 const expect = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
 
 const init = await call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
-expect(init.result?.serverInfo?.name === 'launch-check' && init.result.capabilities.tools, 'initialize names the server and offers tools');
+expect(init.result?.serverInfo?.name === 'prooflight' && init.result.capabilities.tools, 'initialize names the server and offers tools');
 server.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
 
 const list = await call('tools/list', {});
@@ -42,7 +42,7 @@ const text0 = (r) => r.result?.content?.[0]?.text ?? '';
 
 const scan = await call('tools/call', { name: 'scan_project', arguments: { path: `${root}test/bad-app`, regions: 'US,US-CA' } });
 const text = scan.result?.content?.[0]?.text ?? '';
-expect(!scan.result?.isError && /^# Launch Check fix list: /.test(text), 'scan_project returns a fix list');
+expect(!scan.result?.isError && /^# Prooflight fix list: /.test(text), 'scan_project returns a fix list');
 expect(/## Fix \(\d+\)/.test(text) && /Instructions for the AI agent/.test(text), 'the fix list has problems to fix and agent instructions');
 const firstId = text.match(/Scan id: `([^`]+)`/)?.[1];
 expect(!!firstId, 'the fix list ends with the scan id');
@@ -64,7 +64,7 @@ expect(!diff.result?.isError && text0(diff).includes(firstId) && text0(diff).inc
 const saved = await call('tools/call', { name: 'get_report', arguments: {} });
 expect(text0(saved).includes(firstId) && text0(saved).includes(secondId), 'get_report with no id lists saved scans');
 const again2 = await call('tools/call', { name: 'get_report', arguments: { scan_id: firstId } });
-expect(/^# Launch Check fix list: /.test(text0(again2)), 'get_report returns a saved fix list');
+expect(/^# Prooflight fix list: /.test(text0(again2)), 'get_report returns a saved fix list');
 const html = await call('tools/call', { name: 'get_report', arguments: { scan_id: firstId, format: 'html' } });
 const htmlPath = text0(html).match(/ is at (\S+\.html)/)?.[1];
 expect(htmlPath && existsSync(htmlPath), 'get_report html writes the report file');

@@ -1,12 +1,12 @@
 {
-  "name": "@mfiler/launch-check",
-  "version": "0.1.4",
-  "mcpName": "io.github.mfiler/launch-check",
+  "name": "@mfiler/prooflight",
+  "version": "0.2.0",
+  "mcpName": "io.github.mfiler/prooflight",
   "description": "Check a website or app project before launch for privacy, security, money-leak, accessibility, consumer-law and app store problems in the US, UK, EU, Canada, Australia and Brazil. Writes a short report and a fix list for AI coding agents. Not legal advice.",
   "type": "module",
   "main": "engine.mjs",
   "bin": {
-    "launch-check": "cli.mjs"
+    "prooflight": "cli.mjs"
   },
   "files": [
     "*.mjs",
@@ -62,11 +62,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/mfiler/launch-check.git"
+    "url": "git+https://github.com/mfiler/prooflight.git"
   },
-  "homepage": "https://github.com/mfiler/launch-check#readme",
+  "homepage": "https://github.com/mfiler/prooflight#readme",
   "bugs": {
-    "url": "https://github.com/mfiler/launch-check/issues"
+    "url": "https://github.com/mfiler/prooflight/issues"
   },
   "publishConfig": {
     "access": "public"

@@ -2,7 +2,9 @@
 
 Rule changes are listed with the law or store rule they follow, so reviewers can see what changed and why.
 
-## Unreleased
+## 0.2.0
+
+Launch Check is now Prooflight. The npm package is `@mfiler/prooflight`, the command is `prooflight`, the GitHub repository is `mfiler/prooflight`, the MCP Registry name is `io.github.mfiler/prooflight`, and the environment variables start with `PROOFLIGHT_` (`PROOFLIGHT_HOME`, `PROOFLIGHT_PROXY_UK` and so on). Data saved with npx now lives in `~/.prooflight`; move `~/.launch-check` there to keep old clients and reports.
 
 Six new app checks for malicious code and exposed user data (251 app checks, 399 in all). Each follows the FTC Act s.5, CCPA/CPRA 1798.150 and GDPR / UK GDPR Art. 32 security duties.
 

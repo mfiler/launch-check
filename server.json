@@ -1,18 +1,18 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.mfiler/launch-check",
-  "title": "Launch Check",
+  "name": "io.github.mfiler/prooflight",
+  "title": "Prooflight",
   "description": "Pre-launch scan of a site or app for privacy, security, accessibility and app store problems.",
   "repository": {
-    "url": "https://github.com/mfiler/launch-check",
+    "url": "https://github.com/mfiler/prooflight",
     "source": "github"
   },
-  "version": "0.1.4",
+  "version": "0.2.0",
   "packages": [
     {
       "registryType": "npm",
-      "identifier": "@mfiler/launch-check",
-      "version": "0.1.4",
+      "identifier": "@mfiler/prooflight",
+      "version": "0.2.0",
       "transport": {
         "type": "stdio"
       },

@@ -1,5 +1,5 @@
-// A Model Context Protocol server over stdio, so AI coding agents can run Launch Check and act on the fix list.
-// Start it with "launch-check mcp" (or "node mcp.mjs"). Messages are JSON-RPC 2.0, one per line.
+// A Model Context Protocol server over stdio, so AI coding agents can run Prooflight and act on the fix list.
+// Start it with "prooflight mcp" (or "node mcp.mjs"). Messages are JSON-RPC 2.0, one per line.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { join, resolve } from 'node:path';
@@ -24,7 +24,7 @@ const REGIONS = {
     + 'CA: CASL, Ontario AODA. CA-QC: Law 25, Charter of the French language. AU: Privacy Act, Consumer Law, Spam Act. BR: LGPD, Consumer Defense Code. '
     + 'Call list_rules to see every check for a region. App scans always add App Store and Google Play rules.',
 };
-const SAVED = 'The result is saved in Launch Check\'s own folder (~/.launch-check/mcp-scans) under a scan id, for get_report and compare_scans. Nothing else is written.';
+const SAVED = 'The result is saved in Prooflight\'s own folder (~/.prooflight/mcp-scans) under a scan id, for get_report and compare_scans. Nothing else is written.';
 const FAILS = 'A missing path or a bad region comes back as a tool error. A site that blocks the scanner gives a report whose items say "Not checked" instead of passing.';
 
 const TOOLS = [
@@ -63,7 +63,7 @@ const TOOLS = [
   {
     name: 'list_rules',
     title: 'List checks and the rules they cite',
-    description: 'List Launch Check\'s checks and the law or store rule each one cites, without scanning anything. '
+    description: 'List Prooflight\'s checks and the law or store rule each one cites, without scanning anything. '
       + 'Use it to see what a scan will cover for a region before scanning, or to look up a check id from a fix list. '
       + 'With no filters it returns a summary: how many checks there are per area and per region. Add any filter to list the matching checks, up to 150. Read-only and instant.',
     annotations: { title: 'List checks and the rules they cite', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -82,7 +82,7 @@ const TOOLS = [
     title: 'Get a saved scan',
     description: 'Get a scan that scan_project or scan_website saved, without scanning again. '
       + 'With no scan_id it lists saved scans, newest first, with their ids, targets, dates and counts. '
-      + 'format "fix_list" (default) returns the Markdown fix list; "summary" returns the counts and the titles of the problems; "html" writes the full HTML report, for a person to read or print, to ~/.launch-check/mcp-scans/<scan_id>.html and returns that path. '
+      + 'format "fix_list" (default) returns the Markdown fix list; "summary" returns the counts and the titles of the problems; "html" writes the full HTML report, for a person to read or print, to ~/.prooflight/mcp-scans/<scan_id>.html and returns that path. '
       + 'Changes nothing apart from writing that HTML file. An unknown scan_id comes back as a tool error.',
     annotations: { title: 'Get a saved scan', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
@@ -161,7 +161,7 @@ function listRules({ region, area, scan: kind, search } = {}) {
     const tally = (key) => Object.entries(all.reduce((m, r) => { for (const v of key(r)) m[v] = (m[v] ?? 0) + 1; return m; }, {}))
       .sort((a, b) => b[1] - a[1]).map(([k, n]) => `- ${k}: ${n}`).join('\n');
     const inScans = (k) => all.filter((r) => r.kinds.includes(k)).length;
-    return `# Launch Check checks\n\n${all.length} checks: ${inScans('website')} run in website scans, ${inScans('app')} in app scans.\n\n## By area\n\n${tally((r) => [r.c.area])}\n\n## By region (a check can cite rules in several)\n\n${tally((r) => [...new Set(r.c.rules.map((x) => (x.region === 'ALL' ? 'Everywhere' : x.region)))])}\n\nCall list_rules with region, area, scan or search to list the checks themselves.\n`;
+    return `# Prooflight checks\n\n${all.length} checks: ${inScans('website')} run in website scans, ${inScans('app')} in app scans.\n\n## By area\n\n${tally((r) => [r.c.area])}\n\n## By region (a check can cite rules in several)\n\n${tally((r) => [...new Set(r.c.rules.map((x) => (x.region === 'ALL' ? 'Everywhere' : x.region)))])}\n\nCall list_rules with region, area, scan or search to list the checks themselves.\n`;
   }
   const needle = search?.toLowerCase();
   const hits = all.filter(({ c, kinds }) => (!region || c.rules.some((x) => x.region === region || x.region === 'ALL'))
@@ -240,7 +240,7 @@ async function handle(msg) {
       return reply({
         protocolVersion: params?.protocolVersion ?? '2025-06-18',
         capabilities: { tools: {} },
-        serverInfo: { name: 'launch-check', version: VERSION },
+        serverInfo: { name: 'prooflight', version: VERSION },
         instructions: 'Use scan_project on the user\'s project before launch (scan_website if you only have an address), then work through the returned fix list: Fix items first, then Review. Ask the owner the "Owner questions" instead of guessing. After fixing, scan again and call compare_scans. The results are not legal advice.',
       });
     case 'ping': return reply({});

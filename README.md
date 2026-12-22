@@ -1,12 +1,14 @@
-# Launch Check
+# Prooflight
 
-[![npm](https://img.shields.io/npm/v/@mfiler/launch-check)](https://www.npmjs.com/package/@mfiler/launch-check)
-[![CI](https://github.com/mfiler/launch-check/actions/workflows/ci.yml/badge.svg)](https://github.com/mfiler/launch-check/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@mfiler/prooflight)](https://www.npmjs.com/package/@mfiler/prooflight)
+[![CI](https://github.com/mfiler/prooflight/actions/workflows/ci.yml/badge.svg)](https://github.com/mfiler/prooflight/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-**Try it in 30 seconds:** `npx @mfiler/launch-check https://yoursite.com`
+Prooflight was called Launch Check until version 0.2.0.
 
-![The top of a Launch Check report for a test app: 8 problems to fix, 6 to review, and App Store and Google Play readiness](docs/report.png)
+**Try it in 30 seconds:** `npx @mfiler/prooflight https://yoursite.com`
+
+![The top of a Prooflight report for a test app: 8 problems to fix, 6 to review, and App Store and Google Play readiness](docs/report.png)
 
 Point it at a website or an app's source code before you launch. It checks for the privacy, security, money-leak, accessibility, consumer-law and app store problems that most often lead to lawsuits, regulator fines, surprise bills or store rejections, and writes one plain-language report. It is built for people who make sites and apps with AI tools and have no legal or security team.
 
@@ -19,14 +21,14 @@ Each finding names the law or store rule it relates to, for the places you choos
 Needs [Node.js](https://nodejs.org) 20 or newer and Google Chrome.
 
 ```bash
-npx @mfiler/launch-check https://www.example.com                       # scan a website
-npx @mfiler/launch-check --project . --html report.html               # scan the project in this folder
-npx @mfiler/launch-check serve                                         # the web page, at http://127.0.0.1:4173
+npx @mfiler/prooflight https://www.example.com                       # scan a website
+npx @mfiler/prooflight --project . --html report.html               # scan the project in this folder
+npx @mfiler/prooflight serve                                         # the web page, at http://127.0.0.1:4173
 ```
 
 Or work from a copy of this repository: `npm install`, then `npm start` for the page or `node scan.mjs` with the same options. The page only listens on your own computer.
 
-Installed with npx, Launch Check keeps its caches, clients and reports in `~/.launch-check`. A copy of the repository keeps them in its own folder. Set `LAUNCH_CHECK_HOME` to choose another place.
+Installed with npx, Prooflight keeps its caches, clients and reports in `~/.prooflight`. A copy of the repository keeps them in its own folder. Set `PROOFLIGHT_HOME` to choose another place.
 
 To run it as a website other people sign in to, see [`HOSTING.md`](HOSTING.md).
 
@@ -43,17 +45,17 @@ Clients, settings and history stay on your computer in `data/`. Set `DATA_DIR` t
 
 ## In GitHub, on every change
 
-Add this workflow as `.github/workflows/launch-check.yml`. Each push and pull request is scanned, the fix list appears on the run's summary page, and the full report is attached to the run.
+Add this workflow as `.github/workflows/prooflight.yml`. Each push and pull request is scanned, the fix list appears on the run's summary page, and the full report is attached to the run.
 
 ```yaml
-name: Launch Check
+name: Prooflight
 on: [push, pull_request]
 jobs:
   scan:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: mfiler/launch-check@v0.1.4
+      - uses: mfiler/prooflight@v0.2.0
         with:
           project: .                      # folder to scan
           url: https://www.example.com    # optional: the live site as well
@@ -68,10 +70,10 @@ Every report comes with a fix list (`report-fixes.md`) written for an agent: eac
 Agents that support the Model Context Protocol (Claude Code, Cursor, Windsurf and others) can also run the scan themselves. In Claude Code:
 
 ```bash
-claude mcp add launch-check -- npx -y @mfiler/launch-check mcp
+claude mcp add prooflight -- npx -y @mfiler/prooflight mcp
 ```
 
-For other agents, add a server whose command is `npx` with the arguments `-y @mfiler/launch-check mcp`. It offers five tools:
+For other agents, add a server whose command is `npx` with the arguments `-y @mfiler/prooflight mcp`. It offers five tools:
 
 - `scan_project` scans a project folder or built app, and optionally its live site, and returns the fix list.
 - `scan_website` scans a live site when you only have its address.
@@ -79,11 +81,11 @@ For other agents, add a server whose command is `npx` with the arguments `-y @mf
 - `get_report` returns a saved scan again, as the fix list, a summary or an HTML report for a person.
 - `compare_scans` says what got better or worse since the last scan of the same site or project.
 
-Scans made through the MCP server are saved in `~/.launch-check/mcp-scans` (or `mcp-scans/` in a copy of the repository).
+Scans made through the MCP server are saved in `~/.prooflight/mcp-scans` (or `mcp-scans/` in a copy of the repository).
 
-The server is in the [official MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.mfiler/launch-check`, and on Glama, where you can browse its tools, see its quality score and try it in the browser before installing:
+The server is in the [official MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.mfiler/prooflight`, and on Glama, where you can browse its tools, see its quality score and try it in the browser before installing:
 
-[![mfiler/launch-check MCP server](https://glama.ai/mcp/servers/mfiler/launch-check/badges/score.svg)](https://glama.ai/mcp/servers/mfiler/launch-check)
+[![mfiler/prooflight MCP server](https://glama.ai/mcp/servers/mfiler/prooflight/badges/score.svg)](https://glama.ai/mcp/servers/mfiler/prooflight)
 
 ## What it checks
 
@@ -167,21 +169,21 @@ node scan.mjs https://www.example.com --regions UK,EU --from UK  # see what UK v
 
 A built app is what the stores review. The scan reads its manifest or Info.plist, permissions, signing profile, embedded SDKs and native libraries, and adds checks only a build can answer, such as 16 KB page alignment and debuggable builds. Checks that need source code are listed as "check by hand", so scan the source folder too.
 
-**Scanning from another region.** Sites change banners and trackers by visitor location. `--proxy http://user:pass@host:port` sends the browser visits through a proxy; `--from UK`, `--from EU` or `--from CA` uses the proxy in `LAUNCH_CHECK_PROXY_UK`, `LAUNCH_CHECK_PROXY_EU` or `LAUNCH_CHECK_PROXY_CA`. The report names the proxy host (never its password). File, certificate and email-record checks still run from this computer.
+**Scanning from another region.** Sites change banners and trackers by visitor location. `--proxy http://user:pass@host:port` sends the browser visits through a proxy; `--from UK`, `--from EU` or `--from CA` uses the proxy in `PROOFLIGHT_PROXY_UK`, `PROOFLIGHT_PROXY_EU` or `PROOFLIGHT_PROXY_CA`. The report names the proxy host (never its password). File, certificate and email-record checks still run from this computer.
 
 Many-site mode writes `index.html` (open this first), one report per site, and a `summary.csv` that opens in any spreadsheet. A site that errors or blocks the scanner gets its own row and does not stop the rest.
 
 **Weekly re-scans.** Add `--history history`. Each run gets its own folder, named by date and time, and is compared with the run before it, even one from the same day. The report then lists what changed, such as "a new tracking pixel appeared". To run it every Monday at 8am on a Mac or Linux machine, add this line with `crontab -e`, using your own paths:
 
 ```
-0 8 * * 1 cd /path/to/launch-check && node scan.mjs --sites sites.txt --history history >> history/scan.log 2>&1
+0 8 * * 1 cd /path/to/prooflight && node scan.mjs --sites sites.txt --history history >> history/scan.log 2>&1
 ```
 
 **Known vulnerabilities.** Project scans compare every installed package version with a local copy of the OSV vulnerability database. Scans never download it. Run this once, then weekly:
 
 ```bash
-npx @mfiler/launch-check update-osv              # npm, Pub (Flutter) and PyPI
-npx @mfiler/launch-check update-osv RubyGems     # another ecosystem, named as OSV names it
+npx @mfiler/prooflight update-osv              # npm, Pub (Flutter) and PyPI
+npx @mfiler/prooflight update-osv RubyGems     # another ecosystem, named as OSV names it
 ```
 
 Without it, that check asks you to run the command.
@@ -222,7 +224,7 @@ Reports never use words like "compliant" or "guaranteed". The report writer refu
 | `changes.mjs` | Compares a scan with the previous one |
 | `workspace.mjs`, `server.mjs`, `ui.html` | The local web page, clients and history |
 | `accounts.mjs`, `net-guard.mjs`, `limits.mjs` | Hosted mode only: accounts, the block on scanning private network addresses, rate limits, the scan queue and report deletion |
-| `scan.mjs`, `cli.mjs` | The command line; `cli.mjs` is the `launch-check` command and also starts the page, the MCP server and the database download |
+| `scan.mjs`, `cli.mjs` | The command line; `cli.mjs` is the `prooflight` command and also starts the page, the MCP server and the database download |
 | `mcp.mjs` | The MCP server for AI agents |
 | `action.yml` | The GitHub Action |
 | `home.mjs` | Where caches, clients and reports are kept |

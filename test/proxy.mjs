@@ -41,10 +41,10 @@ try {
   proxy.close();
 }
 
-expect(proxyFor('uk', { LAUNCH_CHECK_PROXY_UK: 'http://uk.example:8080' }) === 'http://uk.example:8080', '--from uk reads LAUNCH_CHECK_PROXY_UK');
-expect(proxyFor('CA', { LAUNCH_CHECK_PROXY_CA: 'socks5://ca.example:1080' }) === 'socks5://ca.example:1080', '--from CA reads LAUNCH_CHECK_PROXY_CA');
+expect(proxyFor('uk', { PROOFLIGHT_PROXY_UK: 'http://uk.example:8080' }) === 'http://uk.example:8080', '--from uk reads PROOFLIGHT_PROXY_UK');
+expect(proxyFor('CA', { PROOFLIGHT_PROXY_CA: 'socks5://ca.example:1080' }) === 'socks5://ca.example:1080', '--from CA reads PROOFLIGHT_PROXY_CA');
 const throws = (fn) => { try { fn(); return false; } catch { return true; } };
-expect(throws(() => proxyFor('EU', {})), '--from EU without LAUNCH_CHECK_PROXY_EU stops with a message');
+expect(throws(() => proxyFor('EU', {})), '--from EU without PROOFLIGHT_PROXY_EU stops with a message');
 expect(throws(() => proxyFor('mars', {})), '--from with an unknown region stops with a message');
 
 console.log(failed ? `\n${failed} proxy expectation(s) failed` : '\nAll proxy expectations met');

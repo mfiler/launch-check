@@ -67,7 +67,7 @@ const countOf = (results) => Object.fromEntries(['fail', 'warn', 'manual', 'pass
 const BOT_CHECK = /just a moment\.\.\.|attention required|verif(y|ying) you are (a )?human|are you a robot|checking your browser|security check to access|access denied|cf-chl-|challenge-platform|_Incapsula_Resource|px-captcha|perimeterx|ddos protection by/i;
 
 // --from <region> reads the proxy for that region from these environment variables.
-export const PROXY_ENV = { UK: 'LAUNCH_CHECK_PROXY_UK', EU: 'LAUNCH_CHECK_PROXY_EU', CA: 'LAUNCH_CHECK_PROXY_CA' };
+export const PROXY_ENV = { UK: 'PROOFLIGHT_PROXY_UK', EU: 'PROOFLIGHT_PROXY_EU', CA: 'PROOFLIGHT_PROXY_CA' };
 export function proxyFor(from, env = process.env) {
   const key = PROXY_ENV[String(from).toUpperCase()];
   if (!key) throw new Error(`Unknown --from region "${from}". Choose from: ${Object.keys(PROXY_ENV).join(', ')}.`);

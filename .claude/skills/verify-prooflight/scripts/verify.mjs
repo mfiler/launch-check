@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Verification harness for Launch Check. Starts isolated instances, drives the page in Chrome,
+// Verification harness for Prooflight. Starts isolated instances, drives the page in Chrome,
 // runs the CLI, and writes evidence that survives cleanup. Usage is in ../SKILL.md.
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
 const REPO = resolve(dirname(SELF), '../../../..');
-const RUNS = join(tmpdir(), 'launch-check-verify');
+const RUNS = join(tmpdir(), 'prooflight-verify');
 const EVIDENCE = join(REPO, '.verify-evidence');
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -92,7 +92,7 @@ async function launch() {
   writeFileSync(join(dir, 'state.json'), JSON.stringify(state, null, 2));
 
   // Ready means usable: the page renders and the workspace API answers with the fresh, empty data dir.
-  const pageOk = await waitHttp(`${state.url}/`, (b) => b.includes('Launch Check'), 15000);
+  const pageOk = await waitHttp(`${state.url}/`, (b) => b.includes('Prooflight'), 15000);
   const apiOk = pageOk && await waitHttp(`${state.url}/api/workspace`, (b) => Array.isArray(JSON.parse(b).clients), 5000);
   const fixtureOk = await waitHttp(`${state.fixtureUrl}/`, (b) => b.includes('Fixture Shop'), 5000);
   if (!apiOk || !fixtureOk) {
@@ -107,7 +107,7 @@ async function doctor() {
   const checks = {};
   checks.serverAlive = alive(s.serverPid);
   checks.portOwnedByUs = listenerPid(s.port) === s.serverPid;
-  checks.pageRenders = await waitHttp(`${s.url}/`, (b) => b.includes('Launch Check'), 2000);
+  checks.pageRenders = await waitHttp(`${s.url}/`, (b) => b.includes('Prooflight'), 2000);
   checks.workspaceApi = await waitHttp(`${s.url}/api/workspace`, (b) => Array.isArray(JSON.parse(b).clients), 2000);
   checks.fixtureAlive = alive(s.fixturePid) && listenerPid(s.fixturePort) === s.fixturePid;
   const head = spawnSync('git', ['-C', REPO, 'rev-parse', '--short', 'HEAD']).stdout.toString().trim() || null;

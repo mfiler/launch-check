@@ -1,4 +1,4 @@
-# Launch Check fix list: BadApp
+# Prooflight fix list: BadApp
 
 Scan of the source code of BadApp on 2026-12-18. Rules for: United States, California, United Kingdom, European Union, Canada, Quebec, Australia, Brazil, App Store, Google Play.
 8 to fix, 6 to review, 21 for the owner to answer, 202 with no issue found.
@@ -13,7 +13,7 @@ You are fixing problems an automated launch check found in this project.
 4. Never weaken security to clear an item: do not turn off checks, delete tests, widen permissions or remove data.
 5. Do not invent facts only the owner knows, such as a company address, a named privacy officer, prices or what data is collected. Leave a clear TODO and add it to your questions for the owner.
 6. Do not act on "Owner questions". They need a person's decision. Repeat them to the owner.
-7. When you finish, list what you changed per item number and what is left, then ask the owner to run Launch Check again.
+7. When you finish, list what you changed per item number and what is left, then ask the owner to run Prooflight again.
 
 ## Fix (8)
 

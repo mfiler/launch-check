@@ -45,7 +45,7 @@ export async function collect(url, onStep = () => {}, options = {}) {
     const bodies = recordBodies(page, () => siteHost);
 
     const response = await page.goto(url, { waitUntil: 'load', timeout: 45000 }).catch((e) => { throw guard?.refused.length ? new Error(REFUSED) : e; });
-    if (response?.headers()['x-launch-check-refused']) throw new Error(REFUSED);
+    if (response?.headers()['x-prooflight-refused']) throw new Error(REFUSED);
     await page.waitForTimeout(4000); // let tag managers and consent scripts fire
 
     const finalUrl = page.url();
